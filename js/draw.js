@@ -1,0 +1,166 @@
+// رسم المدينة بمنظور مائل ثابت (SVG). الأشكال تكبر مع المستوى في ثلاث درجات.
+const P = (pts) => pts.map(p => p.join(',')).join(' ');
+// صندوق مائل: مركز القاعدة (x,y)، نصف العرض w، الارتفاع h
+function box(x, y, w, h, c) {
+  const d = w / 2;
+  const top = [[x, y - h - d], [x + w, y - h], [x, y - h + d], [x - w, y - h]];
+  const left = [[x - w, y - h], [x, y - h + d], [x, y + d], [x - w, y]];
+  const right = [[x + w, y - h], [x, y - h + d], [x, y + d], [x + w, y]];
+  return `<polygon points="${P(top)}" fill="${c[0]}"/><polygon points="${P(left)}" fill="${c[1]}"/><polygon points="${P(right)}" fill="${c[2]}"/>`;
+}
+function roof(x, y, w, h, color, k = 0.9) { // سقف هرمي فوق صندوق ارتفاعه h
+  const d = w / 2, t = y - h;
+  return `<polygon points="${P([[x - w, t], [x, t - d - w * k], [x, t + d]])}" fill="${shade(color, -12)}"/><polygon points="${P([[x + w, t], [x, t - d - w * k], [x, t + d]])}" fill="${shade(color, -28)}"/>`;
+}
+function shade(hex, pct) {
+  const n = parseInt(hex.slice(1), 16);
+  const f = v => Math.max(0, Math.min(255, Math.round(v + v * pct / 100)));
+  return '#' + [f(n >> 16), f((n >> 8) & 255), f(n & 255)].map(v => v.toString(16).padStart(2, '0')).join('');
+}
+const tri = c => [c, shade(c, -15), shade(c, -32)];
+// رباعي على وجه الصندوق: side 'L' أو 'R'، u على عرض الوجه (0..1)، v على الارتفاع (0..1)
+function faceQuad(x, y, w, h, side, u0, u1, v0, v1, fill, extra = '') {
+  const d = w / 2, sg = side === 'L' ? -1 : 1;
+  const pt = (u, v) => [x + sg * w * (1 - u), y + d * u - h * v].map(n => +n.toFixed(1));
+  return `<polygon points="${P([pt(u0, v0), pt(u1, v0), pt(u1, v1), pt(u0, v1)])}" fill="${fill}" ${extra}/>`;
+}
+// نوافذ صفوف على وجه، وباب
+function windows(x, y, w, h, side, rows, cols, fill = '#fef3c7') {
+  let g = '';
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const u0 = 0.12 + c * (0.76 / cols), v0 = 0.18 + r * (0.7 / rows);
+    g += faceQuad(x, y, w, h, side, u0, u0 + 0.76 / cols * 0.55, v0, v0 + 0.7 / rows * 0.5, fill, 'opacity=".9"');
+  }
+  return g;
+}
+const door = (x, y, w, h, side, fill = '#5b3a1e') => faceQuad(x, y, w, h, side, 0.38, 0.62, 0, Math.min(0.55, 14 / h), fill);
+// قطعة أرض مائلة تحت المبنى، وظل
+function plot(x, y, r, c = '#e7dcc0') {
+  return `<polygon points="${P([[x, y - r / 2], [x + r, y], [x, y + r / 2], [x - r, y]])}" fill="${c}" stroke="#fff" stroke-opacity=".5"/>`;
+}
+const shadow = (x, y, w) => `<ellipse cx="${x + w * 0.35}" cy="${y + w * 0.3}" rx="${w * 1.15}" ry="${w * 0.45}" fill="#000" opacity=".12"/>`;
+function tree(x, y, k = 1) {
+  return `<g><rect x="${x - 1.2 * k}" y="${y - 7 * k}" width="${2.4 * k}" height="${7 * k}" fill="#7c4a1e"/><circle cx="${x}" cy="${y - 11 * k}" r="${6 * k}" fill="#4d7c0f"/><circle cx="${x - 2.5 * k}" cy="${y - 13 * k}" r="${3.5 * k}" fill="#65a30d"/></g>`;
+}
+function tier(level) { return level >= 5 ? 3 : level >= 3 ? 2 : 1; }
+
+export function building(id, level, x, y) {
+  const t = tier(level);
+  const s = 0.88 + 0.08 * t; // يكبر مع المستوى
+  const w = 18 * s, h = (14 + 6 * t) * s;
+  let g = id === 'hq' || id === 'training' ? '' : shadow(x, y, w);
+  switch (id) {
+    case 'workshop':
+      g += box(x, y, w, h, tri('#d9c49a')) + door(x, y, w, h, 'L') + windows(x, y, w, h, 'R', t, 2, '#fde68a');
+      g += `<rect x="${x + w * 0.3}" y="${y - h - w * 1.3}" width="${5 * s}" height="${w}" fill="#6b7280"/>`;
+      g += `<circle cx="${x - w * 0.45}" cy="${y - h * 0.45}" r="${5 * s}" fill="none" stroke="#4b5563" stroke-width="${2.5 * s}"/>`;
+      if (t >= 2) g += box(x + w * 0.9, y + w * 0.35, w * 0.45, h * 0.55, tri('#cbb385'));
+      break;
+    case 'sales':
+      g += box(x, y, w, h, tri('#e8d6b0')) + windows(x, y, w, h, 'R', t, 2);
+      for (let i = 0; i < 3; i++) g += `<rect x="${x - w * 0.9 + i * w * 0.32}" y="${y - h * 0.85 + i * w * 0.16}" width="${2.5 * s}" height="${h * 0.8}" fill="#fff" opacity=".85"/>`;
+      g += `<polygon points="${P([[x - w, y - h], [x, y - h + w / 2], [x, y - h + w / 2 + 6 * s], [x - w, y - h + 6 * s]])}" fill="#b91c1c" opacity=".85"/>`;
+      if (t >= 3) g += roof(x, y, w, h, '#c08457', 0.45);
+      break;
+    case 'treasury':
+      g += box(x, y, w, h, tri('#e6dcc4')) + door(x, y, w, h, 'L', '#78350f') + windows(x, y, w, h, 'R', 1, t);
+      g += `<ellipse cx="${x}" cy="${y - h}" rx="${w * 0.75}" ry="${w * 0.38}" fill="#d4a72c"/><path d="M${x - w * 0.75},${y - h} a${w * 0.75},${w * 0.75} 0 0 1 ${w * 1.5},0" fill="#e0b84a"/>`;
+      if (t >= 2) g += `<circle cx="${x}" cy="${y - h - w * 0.8}" r="${3 * s}" fill="#fde68a"/>`;
+      break;
+    case 'school':
+      g += box(x, y, w, h, tri('#c7d7ea')) + door(x, y, w, h, 'L', '#1e3a5f') + windows(x, y, w, h, 'R', t, 3, '#eff6ff');
+      g += roof(x, y, w, h, '#3b5b8c');
+      g += `<line x1="${x}" y1="${y - h - w * 1.4}" x2="${x}" y2="${y - h - w * 2.2}" stroke="#374151" stroke-width="1.5"/><polygon points="${x},${y - h - w * 2.2} ${x + 10 * s},${y - h - w * 2} ${x},${y - h - w * 1.8}" fill="#2563eb"/>`;
+      if (t >= 2) g += box(x - w * 0.9, y + w * 0.35, w * 0.45, h * 0.6, tri('#b6c8de'));
+      break;
+    case 'training':
+      g += `<polygon points="${P([[x, y - w * 0.6], [x + w * 1.3, y], [x, y + w * 0.6], [x - w * 1.3, y]])}" fill="#c9a86a"/>`;
+      g += `<polygon points="${P([[x, y - w * 0.6], [x + w * 1.3, y], [x, y + w * 0.6], [x - w * 1.3, y]])}" fill="none" stroke="#7c5a2b" stroke-width="2" stroke-dasharray="3 2"/>`;
+      g += box(x - w * 0.7, y - w * 0.1, w * 0.35, h * 0.7, tri('#a16207'));
+      if (t >= 2) g += `<line x1="${x + w * 0.4}" y1="${y - h * 0.9}" x2="${x + w * 0.4}" y2="${y}" stroke="#374151" stroke-width="2"/><line x1="${x + w * 0.1}" y1="${y - h * 0.9}" x2="${x + w * 0.7}" y2="${y - h * 0.9}" stroke="#374151" stroke-width="2"/>`;
+      break;
+    case 'library':
+      g += box(x, y, w, h, tri('#e4d3b8')) + door(x, y, w, h, 'L', '#7c2d12') + windows(x, y, w, h, 'R', t, 2, '#fef9c3');
+      g += `<path d="M${x - w},${y - h} Q${x - w / 2},${y - h - w * 0.9} ${x},${y - h + w / 2 - 2} Q${x + w / 2},${y - h - w * 0.9} ${x + w},${y - h}" fill="#7c2d12" stroke="#5b1f0b" stroke-width="1.5"/>`;
+      if (t >= 2) g += box(x + w * 0.95, y + w * 0.3, w * 0.45, h * 0.8, tri('#d8c3a0'));
+      break;
+    case 'wall':
+      for (let i = -1; i <= 1; i++) g += box(x + i * w * 0.9, y + i * w * 0.45, w * 0.45, h * (0.6 + 0.1 * t), tri('#9ca3af'));
+      if (t >= 2) g += box(x + w * 1.8, y + w * 0.9, w * 0.5, h * 1.1, tri('#8b929c'));
+      break;
+    case 'embassy':
+      g += box(x, y, w, h, tri('#d1d5db'));
+      g += `<text x="${x}" y="${y - h * 0.3}" text-anchor="middle" font-size="${14 * s}" fill="#374151">🔒</text>`;
+      break;
+    case 'mosque':
+      g += shadow(x, y, w) + box(x, y, w * 0.95, h * 0.8, tri('#f5f5f4')) + faceQuad(x, y, w * 0.95, h * 0.8, 'L', 0.35, 0.65, 0, 0.6, '#065f46');
+      g += `<path d="M${x - w * 0.55},${y - h * 0.8} a${w * 0.55},${w * 0.6} 0 0 1 ${w * 1.1},0" fill="#d6d3d1"/>`;
+      g += `<rect x="${x + w * 0.75}" y="${y - h * 2}" width="${4 * s}" height="${h * 2}" fill="#e7e5e4" stroke="#a8a29e" stroke-width=".6"/><circle cx="${x + w * 0.75 + 2 * s}" cy="${y - h * 2}" r="${2.6 * s}" fill="#a8a29e"/>`;
+      break;
+    case 'hq': {
+      const W = 24 + 2 * Math.min(level, 6), H = 20 + 3 * Math.min(level, 6), top = y - H - W * 0.5 - W * 0.45;
+      g += shadow(x, y, W) + box(x, y, W, H, tri('#efd387')) + door(x, y, W, H, 'L', '#7c2d12') + windows(x, y, W, H, 'L', 2, 2, '#fff7d6').replace(/^/, '') + windows(x, y, W, H, 'R', 2, 3, '#fff7d6');
+      g += roof(x, y, W, H, '#b4372c', 0.45);
+      g += `<rect x="${x - 1}" y="${top - 16}" width="2" height="16" fill="#374151"/><polygon points="${x + 1},${top - 16} ${x + 13},${top - 12} ${x + 1},${top - 8}" fill="#b7791f"/>`;
+      break;
+    }
+  }
+  return `<g class="bld" data-b="${id}">${g}</g>`;
+}
+
+export const LAYOUT = {
+  library: [180, 36], workshop: [110, 82], school: [250, 82], sales: [82, 140],
+  hq: [180, 148], training: [278, 140], treasury: [118, 198], mosque: [180, 222], wall: [244, 198], embassy: [318, 222],
+};
+const LABEL_DY = { hq: 22, wall: 26 };
+
+export function city(state, names) {
+  let s = `<svg viewBox="0 -24 360 284" class="city-svg" role="img" aria-label="المدينة">`;
+  s += `<defs><radialGradient id="grass"><stop offset="0" stop-color="#d4e6b5"/><stop offset=".6" stop-color="#bcd09c"/><stop offset="1" stop-color="#9aa39a"/></radialGradient></defs>`;
+  s += `<rect y="-24" width="360" height="284" fill="url(#grass)"/>`;
+  for (const [cx, cy, rx, ry] of [[30, 30, 80, 45], [340, 40, 70, 45], [20, 250, 90, 45], [345, 255, 70, 40]]) s += `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="#9ca3af" opacity=".55"/>`;
+  s += `<text x="52" y="244" text-anchor="middle" font-size="10" fill="#374151" class="fogtxt">🔒 بيت الأسرة</text>`;
+  // طرق وقطع أرض
+  s += `<g stroke="#e9dfc6" stroke-width="9" stroke-linecap="round" fill="none" opacity=".9"><path d="M110,82 L250,152 M250,82 L110,152 M82,140 L180,190 L278,140 M118,198 L180,228 L244,198 M180,36 L180,148"/></g>`;
+  for (const id of Object.keys(LAYOUT)) { const [x, y] = LAYOUT[id]; s += plot(x, y + 2, id === 'hq' ? 44 : 32, id === 'embassy' ? '#d6d3d1' : '#efe6cf'); }
+  for (const [tx, ty, k] of [[40, 110, 1], [55, 175, 0.9], [320, 110, 1], [315, 175, 0.85], [148, 112, 0.7], [214, 112, 0.7], [150, 250, 0.8], [292, 248, 0.8], [70, 70, 0.8], [292, 62, 0.8], [225, 20, 0.7], [135, 20, 0.7]]) s += tree(tx, ty, k);
+  let labels = '', hits = '';
+  const order = ['library', 'workshop', 'school', 'sales', 'hq', 'training', 'treasury', 'mosque', 'wall', 'embassy'];
+  for (const id of order) {
+    const [x, y] = LAYOUT[id];
+    const lvl = id === 'hq' ? state.hq : id === 'mosque' ? 1 : (state.buildings[id]?.level || 1);
+    s += building(id, lvl, x, y);
+    const lab = id === 'hq' ? `المقر · م${state.hq}` : id === 'mosque' ? 'المسجد' : id === 'embassy' ? 'السفارة' : `${names[id]} · م${lvl}`;
+    labels += `<text x="${x}" y="${y + (LABEL_DY[id] || 20)}" text-anchor="middle" class="lbl">${lab}</text>`;
+    hits += `<rect x="${x - 30}" y="${y - 50}" width="60" height="${(LABEL_DY[id] || 20) + 54}" fill="transparent" data-act="building" data-id="${id}" style="cursor:pointer"/>`;
+  }
+  return s + labels + hits + '</svg>';
+}
+
+// شاشة الكبسولة: المبنى في ثلاث مراحل (أساس، جدران، سقف)
+export function construction(id, level, stage) {
+  let s = `<svg viewBox="-90 -110 180 170" class="build-svg">` + plot(0, 32, 50, '#e7dcc0');
+  if (stage >= 2) s += building(id, level + 1, 0, 30);
+  else if (stage === 1) {
+    s += `<defs><clipPath id="half"><rect x="-90" y="-8" width="180" height="80"/></clipPath></defs>`;
+    s += `<g opacity=".18">${building(id, level + 1, 0, 30)}</g><g clip-path="url(#half)">${building(id, level + 1, 0, 30)}</g>`;
+  } else {
+    s += `<polygon points="0,10 44,32 0,54 -44,32" fill="#b8a582"/><polygon points="-44,32 0,54 0,60 -44,38" fill="#9c8a68"/><polygon points="44,32 0,54 0,60 44,38" fill="#857555"/>`;
+  }
+  // سقالات ورافعة
+  s += `<g stroke="#92400e" stroke-width="1.8" fill="none" opacity=".55"><path d="M-52,-30 V45 M52,-30 V45 M-52,0 H52 M-52,25 H52 M-52,-30 L52,45"/></g>`;
+  s += `<g stroke="#ca8a04" stroke-width="3" fill="none" opacity=".7"><path d="M68,-95 V50 M68,-95 H18 M18,-95 V-70"/></g>`;
+  return s + '</svg>';
+}
+
+// خريطة الأقاليم الخمسة (العصور)
+export function regions(eraNow) {
+  const pos = [[180, 150, 'المعسكر'], [95, 95, 'البلدة'], [265, 95, 'المدينة'], [95, 205, 'العاصمة'], [265, 205, 'القابضة']];
+  let s = `<svg viewBox="0 0 360 290" class="city-svg"><rect width="360" height="290" fill="#cfd8c4"/>`;
+  pos.forEach(([x, y, n], i) => {
+    const open = i <= eraNow;
+    s += `<polygon points="${x},${y - 48} ${x + 70},${y - 12} ${x + 70},${y + 28} ${x},${y + 52} ${x - 70},${y + 28} ${x - 70},${y - 12}" fill="${open ? '#b8d39a' : '#9ca3af'}" stroke="#fff" stroke-width="3" opacity="${open ? 1 : .75}" data-act="region" data-id="${i}"/>`;
+    s += `<text x="${x}" y="${y - 4}" text-anchor="middle" class="lbl" style="font-size:13px;font-weight:700">العصر ${i}</text><text x="${x}" y="${y + 14}" text-anchor="middle" class="lbl" style="font-size:12px">${open ? '' : '🔒 '}${n}</text>`;
+  });
+  return s + '</svg>';
+}

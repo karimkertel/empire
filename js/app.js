@@ -1,0 +1,511 @@
+import * as C from './crypto.js';
+import * as DB from './store.js';
+import * as M from './model.js';
+import { WEEKS, BUILDINGS, SKILLS, SKILL_STEP, HABITS, DEFAULT_TRIGGERS, habitTargets, PRAYERS, worshipItems, SURAHS, JUZ_AMMA_AYAT, ERAS, costFor, RESERVE_START, TOTAL, GATE_START } from './plan.js';
+import { city, construction, regions, building as buildingSVGRaw } from './draw.js';
+
+const LOCK_MS = 15 * 60 * 1000, FOCUS = 25 * 60, BREAK = 5 * 60;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const BNAME = Object.fromEntries(BUILDINGS.map(b => [b.id, b.name]));
+const BYID = Object.fromEntries(BUILDINGS.map(b => [b.id, b]));
+
+let S = null, KEY = null, SALT = null, lastActive = Date.now(), saveT = null, tickT = null;
+let view = { tab: 'home', screen: null, arg: null, tasksTab: 'week', habitDate: null, worshipDate: null, pick: null };
+
+// ———— الحفظ المشفّر ————
+async function saveNow() { const box = await C.encryptJSON(KEY, SALT, S); await DB.put('box', box); }
+function save() { clearTimeout(saveT); saveT = setTimeout(() => saveNow().catch(e => toast('خطأ في الحفظ: ' + e.message)), 250); }
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('on'), 2600); }
+
+// ———— القفل ————
+function lockNow() { KEY = null; S = null; renderLock(); }
+function touch() { if (KEY && Date.now() - lastActive > LOCK_MS) { saveNow().finally(lockNow); return false; } lastActive = Date.now(); return true; }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') touch(); else if (KEY) saveNow(); });
+
+async function boot() {
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+  const box = await DB.get('box');
+  if (!box) renderSetup(); else renderLock();
+}
+
+function pinPad(title, sub, onDone, extra = '') {
+  let v = '';
+  $('#app').innerHTML = `<div class="lock"><div class="lock-in">
+    <div class="crest">🏰</div><h1>${title}</h1><p class="muted">${sub}</p>
+    <div class="dots">${'<i></i>'.repeat(6)}</div><p class="err" id="err"></p>
+    <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, '', 0, '⌫'].map(k => `<button ${k === '' ? 'disabled class="ghost"' : ''} data-k="${k}">${k}</button>`).join('')}</div>${extra}</div></div>`;
+  const dots = [...document.querySelectorAll('.dots i')];
+  const show = () => dots.forEach((d, i) => d.classList.toggle('on', i < v.length));
+  document.querySelectorAll('.pad button').forEach(b => b.onclick = async () => {
+    const k = b.dataset.k; if (k === '⌫') v = v.slice(0, -1); else if (v.length < 6) v += k; show();
+    if (v.length === 6) { const p = v; v = ''; setTimeout(show, 150); await onDone(p); }
+  });
+}
+const err = m => { const e = $('#err'); if (e) e.textContent = m; };
+
+function renderSetup() {
+  pinPad('أهلاً بك في إمبراطوريتك', 'اختر رمزاً من 6 أرقام. لا يمكن استرجاعه إن نسيته، إلا من نسخة مشفّرة.', async p1 => {
+    pinPad('أعد كتابة الرمز', 'للتأكد', async p2 => {
+      if (p1 !== p2) { renderSetup(); setTimeout(() => err('الرمزان مختلفان، أعد المحاولة'), 50); return; }
+      $('#app').innerHTML = '<div class="lock"><p>لحظة… تجهيز التشفير</p></div>';
+      SALT = C.newSalt(); KEY = await C.deriveKey(p1, SALT); S = M.newState(); await saveNow(); lastActive = Date.now(); renderPlanAsk();
+    });
+  }, `<button class="link" id="restoreFirst">لديّ نسخة مشفّرة: استرجعها</button>`);
+  $('#restoreFirst').onclick = () => restoreFlow();
+}
+// ملف الخطة لا يوجد في الكود العام: يُختار مرة واحدة ويُحفظ داخل الصندوق المشفّر
+function pickPlan(done) {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json';
+  inp.onchange = async () => {
+    try {
+      const f = JSON.parse(await inp.files[0].text());
+      if (f.app !== 'empire-plan' || !Array.isArray(f.tasks) || !f.tasks.length) throw 0;
+      S.tasks = M.planTasks(f.tasks); await saveNow(); toast(`أُضيفت ${f.tasks.length} مهمة من الخطة`); done();
+    } catch { toast('هذا ليس ملف خطة الإمبراطورية'); }
+  };
+  inp.click();
+}
+function renderPlanAsk() {
+  $('#app').innerHTML = `<div class="lock"><div class="lock-in"><div class="crest">📜</div><h1>ملف الخطة</h1>
+    <p class="muted">اختر الملف <bdi>empire-plan.json</bdi> مرة واحدة. يُحفظ مشفّراً على هاتفك فقط.</p>
+    <button class="btn" id="planPick">اختر ملف الخطة</button><button class="link" id="planSkip">لاحقاً (من الإعدادات)</button></div></div>`;
+  $('#planPick').onclick = () => pickPlan(start);
+  $('#planSkip').onclick = () => start();
+}
+function renderLock() {
+  pinPad('الإمبراطورية', 'اكتب رمزك', async p => {
+    const box = await DB.get('box');
+    try { const k = await C.deriveKey(p, box.salt); const st = await C.decryptJSON(k, box); KEY = k; SALT = box.salt; S = M.migrate(st); lastActive = Date.now(); start(); }
+    catch { err('الرمز غير صحيح'); }
+  });
+}
+
+function start() {
+  document.onclick = onClick; document.oninput = onInput; document.onchange = onChange;
+  if (S.timer) { view.screen = 'capsule'; }
+  render();
+  clearInterval(tickT); tickT = setInterval(() => { if (view.screen === 'capsule' && KEY) renderCapsuleTick(); }, 1000);
+}
+
+// ———— الإطار ————
+const TABS = [['home', '🏰', 'الخريطة'], ['tasks', '✔', 'المهام'], ['skills', '📚', 'المهارات'], ['stats', '📊', 'الإحصاء'], ['habits', '🔁', 'العادات'], ['worship', '🕌', 'العبادة']];
+function render() {
+  if (!S) return;
+  const scr = view.screen;
+  let body = '';
+  if (scr === 'capsule') body = capsuleView();
+  else if (scr === 'building') body = buildingView(view.arg);
+  else if (scr === 'regions') body = regionsView();
+  else if (scr === 'saturday') body = saturdayView();
+  else if (scr === 'settings') body = settingsView();
+  else if (scr === 'task') body = taskEditView(view.arg);
+  else body = ({ home: homeView, tasks: tasksView, skills: skillsView, stats: statsView, habits: habitsView, worship: worshipView })[view.tab]();
+  const top = scr ? `<header class="top"><button class="back" data-act="back">→ رجوع</button><span></span></header>` :
+    `<header class="top"><b>${TABS.find(t => t[0] === view.tab)[2]}</b><span><button class="icon" data-act="open" data-s="saturday" aria-label="السبت">🗓</button><button class="icon" data-act="open" data-s="settings" aria-label="الإعدادات">⚙</button></span></header>`;
+  const nav = scr === 'capsule' ? '' : `<nav class="nav">${TABS.map(([id, ic, n]) => `<button class="${!scr && view.tab === id ? 'on' : ''}" data-act="tab" data-id="${id}"><b>${ic}</b>${n}</button>`).join('')}</nav>`;
+  $('#app').innerHTML = `<div class="shell">${top}<main class="main">${body}</main>${nav}</div>`;
+}
+
+// ———— الشاشة الرئيسية ————
+function banners() {
+  const d = M.todayISO(); let h = '';
+  const ml = M.monthLate(S, d);
+  if (ml && ml.late > 0.2) h += `<div class="banner warn">⚠ ${ml.m.name} متأخر ${Math.round(ml.late * 100)}% (الحد 20%): تنفيذ أم افتراض؟</div>`;
+  if (M.parse(d).getDay() === 6) h += `<div class="banner sat" data-act="open" data-s="saturday">🗓 اليوم السبت: الملخص، النسخة المشفّرة، توزيع الأسبوع ←</div>`;
+  const lb = S.lastBackup; if (!lb || (Date.now() - new Date(lb).getTime()) > 7 * 864e5) h += `<div class="banner soft" data-act="open" data-s="saturday">آخر نسخة مشفّرة: ${lb ? M.shortDate(lb.slice(0, 10)) : 'لا شيء بعد'}</div>`;
+  if (d >= '2026-12-19' && d <= '2026-12-22') h += `<div class="banner soft">أيام السفر: بلا كبسولات. رحلة آمنة.</div>`;
+  return h;
+}
+function homeView() {
+  const d = M.todayISO(), w = M.currentWeek(d), t = M.nextTask(S, d);
+  const plan = Math.round(M.dayPlan(S, d)), done = M.sumCaps(M.capsIn(S, d, d));
+  const quota = plan ? Array.from({ length: Math.max(plan, Math.ceil(done)) }, (_, i) => `<i class="${i < done ? 'd' : ''}"></i>`).join('') : '';
+  return `${banners()}
+  <section class="card task-card">
+    ${t ? `<small class="muted">المهمة التالية · الأسبوع ${t.week} · ${BNAME[t.building]}</small>
+    <h2>${esc(t.name)}</h2><small class="muted">${M.fmt(t.done)} من ${t.planned} كبسولات</small>` : (S.tasks.length ? '<h2>كل مهام الخطة منجزة 🎉</h2>' : '<h2>لم تُضف الخطة بعد</h2><button class="btn primary wide" data-act="importPlan">اختر ملف الخطة</button>')}
+    ${plan ? `<div class="quota">${quota}</div><small class="muted">حصة اليوم: ${M.fmt(done)} من ${plan}</small>` : `<small class="muted">${M.weekOf(d) ? 'لا حصة اليوم' : 'خارج أيام الأسابيع'} · المنجز اليوم ${M.fmt(done)}</small>`}
+    <div class="row gap">${t ? `<button class="btn primary grow" data-act="startCap" data-id="${t.id}">▶ ابدأ كبسولة</button><button class="btn plus" data-act="plus" data-id="${t.id}" aria-label="أضف كبسولة"><bdi dir="ltr">+1</bdi></button>` : ''}</div>
+  </section>
+  <section class="city-wrap ${view.bigCity ? 'big' : ''}">
+    <div class="city-head"><b>العصر ${S.era} · ${ERAS[S.era].name}</b><span><button class="chip" data-act="open" data-s="regions">الأقاليم</button><button class="chip" data-act="bigcity">${view.bigCity ? 'تصغير' : 'تكبير'}</button></span></div>
+    ${city(S, BNAME)}
+  </section>`;
+}
+
+// ———— شاشة الكبسولة ————
+function timerState() {
+  const tm = S.timer; if (!tm) return null;
+  const now = Date.now(); const paused = tm.pausedAt ? now - tm.pausedAt : 0;
+  const el = Math.floor((now - tm.start - tm.pausedTotal - paused) / 1000);
+  return { ...tm, el };
+}
+function startCapsule(taskId) { S.timer = { taskId, start: Date.now(), pausedTotal: 0, pausedAt: null, phase: 'focus' }; save(); view.screen = 'capsule'; render(); }
+function capsuleView() {
+  const tm = timerState(); if (!tm) { view.screen = null; return homeView(); }
+  const t = S.tasks.find(x => x.id === tm.taskId) || {};
+  const bid = t.building || 'workshop', lvl = S.buildings[bid]?.level || 1;
+  if (tm.phase === 'ask') {
+    return `<section class="cap end"><h2>كيف كانت الكبسولة؟</h2><p class="muted">${esc(t.name)}</p>
+    <div class="col gap"><button class="btn primary" data-act="capEnd" data-v="1">كاملة</button><button class="btn" data-act="capEnd" data-v="0.5">نصفها</button><button class="btn" data-act="capEnd" data-v="0">لا</button></div>
+    <label class="check"><input type="checkbox" id="fromReserve"> كبسولة تعويض من الاحتياط (بقي ${M.fmt(M.reserveLeft(S))})</label></section>`;
+  }
+  if (tm.phase === 'break') {
+    const left = Math.max(0, BREAK - tm.el);
+    return `<section class="cap brk"><h2>راحة</h2><div class="time" id="tm">${mmss(left)}</div><p class="muted">قم، اشرب ماءً، أرح عينيك.</p>
+    <div class="row gap"><button class="btn primary grow" data-act="capNext">كبسولة أخرى</button><button class="btn grow" data-act="capDone">انتهيت</button></div></section>`;
+  }
+  const left = Math.max(0, FOCUS - tm.el), stage = tm.el < 500 ? 0 : tm.el < 1000 ? 1 : 2;
+  return `<section class="cap"><small class="muted">${BNAME[bid]} تُبنى · المستوى ${lvl}</small><h2>${esc(t.name)}</h2>
+    <div id="cons">${construction(bid, lvl, stage)}</div>
+    <div class="time ${tm.pausedAt ? 'paused' : ''}" id="tm">${mmss(left)}</div><p class="muted" id="tmn">${tm.pausedAt ? 'متوقفة · تابع حين تعود' : 'تركيز'}</p>
+    <div class="row gap"><button class="btn grow" data-act="capPause">${tm.pausedAt ? '▶ تابع' : '⏸ وقفة'}</button><button class="btn grow" data-act="capStop">■ إنهاء</button></div></section>`;
+}
+const mmss = s => `${M.pad(Math.floor(s / 60))}:${M.pad(s % 60)}`;
+let lastStage = -1;
+function renderCapsuleTick() {
+  const tm = timerState(); if (!tm) return;
+  if (tm.phase === 'focus') {
+    if (tm.el >= FOCUS && !tm.pausedAt) { S.timer.phase = 'ask'; save(); beep(); render(); return; }
+    const stage = tm.el < 500 ? 0 : tm.el < 1000 ? 1 : 2;
+    const e = $('#tm'); if (e) e.textContent = mmss(Math.max(0, FOCUS - tm.el));
+    if (stage !== lastStage) { lastStage = stage; render(); }
+  } else if (tm.phase === 'break') {
+    const e = $('#tm'); if (e) e.textContent = mmss(Math.max(0, BREAK - tm.el));
+    if (tm.el >= BREAK && !S.timer.beeped) { S.timer.beeped = true; beep(); }
+  }
+}
+function beep() { try { navigator.vibrate?.([200, 100, 200]); const a = new AudioContext(), o = a.createOscillator(); o.frequency.value = 660; o.connect(a.destination); o.start(); o.stop(a.currentTime + 0.35); } catch {} }
+
+// ———— المهام ————
+function taskRow(t, opts = {}) {
+  const dots = Array.from({ length: t.planned }, (_, i) => `<i class="${i < t.done ? 'd' : ''}"></i>`).join('');
+  return `<div class="task ${t.done >= t.planned ? 'done' : ''}" data-act="taskOpen" data-id="${t.id}">
+    <div class="row between"><b>${esc(t.name)}</b>${t.carry ? '<span class="tag">قابلة للترحيل</span>' : ''}</div>
+    <div class="row between"><small class="muted">${BNAME[t.building]}</small><small>${M.fmt(t.done)} من ${t.planned}</small></div>
+    <div class="dots-s">${dots}</div>${opts.restore ? `<button class="btn sm" data-act="unCarry" data-id="${t.id}">أرجعها للخطة</button>` : ''}</div>`;
+}
+function tasksView() {
+  const d = M.todayISO(), w = M.currentWeek(d), tab = view.tasksTab;
+  const tabs = `<div class="tabs">${[['week', 'الأسبوع'], ['carried', 'المرحّل'], ['all', 'كل الخطة']].map(([k, n]) => `<button class="${tab === k ? 'on' : ''}" data-act="tasksTab" data-id="${k}">${n}</button>`).join('')}</div>`;
+  if (tab === 'carried') {
+    const list = S.tasks.filter(t => t.carried && !t.deleted);
+    return tabs + `<p class="muted">المرحّل يذهب إلى المرحلة 1 ويخرج من مجموع المخطط.</p>` + (list.length ? list.map(t => taskRow(t, { restore: true })).join('') : '<div class="empty">لا مرحّل · ممتاز</div>');
+  }
+  if (tab === 'all') {
+    return tabs + WEEKS.map(x => { const ts = M.weekTasks(S, x.n); const tgt = M.weekTarget(S, x); const dn = M.sumCaps(M.capsIn(S, x.start, x.end));
+      return `<details ${x.n === w.n ? 'open' : ''}><summary><b>${x.label || 'الأسبوع ' + x.n}</b> · ${M.shortDate(x.start)} – ${M.shortDate(x.end)} <span class="muted">· منجز ${M.fmt(dn)} من ${tgt}</span></summary>${ts.map(t => taskRow(t)).join('')}</details>`; }).join('');
+  }
+  const ts = M.weekTasks(S, w.n), tgt = M.weekTarget(S, w), dn = M.sumCaps(M.capsIn(S, w.start, w.end));
+  const duty = S.weekModes[w.n] === 'duty';
+  return tabs + `<div class="card"><div class="row between"><b>${w.label || 'الأسبوع ' + w.n} · ${M.shortDate(w.start)} – ${M.shortDate(w.end)}</b><b>${M.fmt(dn)} من ${tgt}</b></div>
+    <small class="muted">هدف الأسبوع: ${esc(w.goal)}</small>${duty ? '<div class="banner soft">أسبوع مناوبة · 10 كبسولات · مهام خفيفة فقط</div>' : ''}${w.ramadan ? '<div class="banner soft">رمضان · الرياضة خفيفة</div>' : ''}</div>
+    ${ts.map(t => taskRow(t)).join('') || '<div class="empty">لا مهام هذا الأسبوع</div>'}
+    <button class="btn wide" data-act="taskNew" data-week="${w.n}">+ أضف مهمة</button>`;
+}
+function taskEditView(id) {
+  const t = id === 'new' ? { id: 'new', name: '', planned: 1, building: 'workshop', week: view.newWeek || M.currentWeek().n, carry: false, done: 0, when: '' } : S.tasks.find(x => x.id === id);
+  return `<section class="card form">
+    <label>المهمة<input id="tName" value="${esc(t.name)}"></label>
+    <div class="row gap"><label class="grow">الكبسولات<input id="tPlanned" type="number" min="0.5" step="0.5" value="${t.planned}"></label>
+    <label class="grow">الأسبوع<select id="tWeek">${WEEKS.map(w => `<option value="${w.n}" ${w.n === t.week ? 'selected' : ''}>${w.label || w.n}</option>`).join('')}</select></label></div>
+    <label>المبنى<select id="tBld">${BUILDINGS.filter(b => !b.locked).map(b => `<option value="${b.id}" ${b.id === t.building ? 'selected' : ''}>${b.name}</option>`).join('')}</select></label>
+    <label>المهارة<select id="tSkill">${SKILLS.map(s => `<option ${s === t.skill ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
+    <label class="check"><input type="checkbox" id="tCarry" ${t.carry ? 'checked' : ''}> قابلة للترحيل</label>
+    ${t.when ? `<p class="muted small">تنتهي عندما: ${esc(t.when)}</p>` : ''}
+    ${t.id !== 'new' ? `<p class="small">المنجز: ${M.fmt(t.done)} من ${t.planned}</p>` : ''}
+    <button class="btn primary wide" data-act="taskSave" data-id="${t.id}">حفظ</button>
+    ${t.id !== 'new' ? `<div class="row gap"><button class="btn grow" data-act="startCap" data-id="${t.id}">▶ كبسولة لها</button><button class="btn grow" data-act="plus" data-id="${t.id}"><bdi dir="ltr">+1</bdi></button></div>
+    ${t.carry && !t.carried ? `<button class="btn wide" data-act="carry" data-id="${t.id}">رحّل إلى المرحلة 1</button>` : ''}
+    <button class="btn wide danger" data-act="taskDel" data-id="${t.id}">حذف</button>` : ''}</section>`;
+}
+
+// ———— المبنى ————
+function buildingView(id) {
+  if (id === 'hq') {
+    const h = M.hqInfo(S);
+    return `<section class="card center"><svg viewBox="-90 -130 180 180" class="build-svg">${buildingSVGRaw('hq', S.hq, 0, 30)}</svg>
+      <h2>المقر · المستوى ${S.hq}</h2><p class="muted">المقر سقف لكل المباني: لا يتجاوز مبنى مستواه. يرتفع حين تبلغ المباني السبعة المفتوحة مستواه.</p>
+      ${h.ready ? `<button class="btn gold wide" data-act="upHQ">ارفع المقر إلى ${S.hq + 1} ⬆</button>` : `<button class="btn wide" disabled>بقي: ${h.behind.map(b => BNAME[b]).join('، ')}</button>`}
+      <p class="small muted">العصر ${S.era}: ${ERAS[S.era].name}. العصر التالي يُفتح بقرار الانتقال إلى ${ERAS[S.era + 1]?.phase || '—'} يوم الإتمام، لا بالنقاط.</p></section>`;
+  }
+  if (id === 'mosque') { view.screen = null; view.tab = 'worship'; return worshipView(); }
+  const b = BYID[id];
+  if (b.locked) return `<section class="card center"><h2>${b.name} 🔒</h2><p>${b.axis}</p><p class="muted">${b.locked}</p></section>`;
+  const st = S.buildings[id], u = M.upgradeInfo(S, id);
+  const lv = Array.from({ length: Math.max(5, st.level + 2) }, (_, i) => `<span class="${i < st.level ? 'on' : ''}">${i + 1}</span>`).join('');
+  const ts = M.liveTasks(S).filter(t => t.building === id && t.done < t.planned).sort((a, b) => a.week - b.week || a.order - b.order).slice(0, 6);
+  const pct = Math.min(100, (st.res / u.cost) * 100);
+  return `<section class="bhero"><svg viewBox="-80 -110 160 160" class="build-svg">${buildingSVG(id, st.level)}</svg><div class="lvls">${lv}</div></section>
+  <section class="card"><div class="row between"><b>${b.name} · المستوى ${st.level}</b><small class="muted">سقف المقر: ${S.hq}</small></div><small class="muted">${b.axis}</small>
+    <div class="row between mt"><span>${b.icon} ${b.res} للمستوى ${u.next}</span><span>${M.fmt(st.res)} من ${u.cost}</span></div><div class="bar"><i style="width:${pct}%"></i></div>
+    ${u.ready ? `<button class="btn gold wide" data-act="upgrade" data-id="${id}">ارفع المستوى ⬆</button>` : u.capped ? `<button class="btn wide" disabled>ارفع المقر أولاً (المقر ${S.hq})</button>` : `<button class="btn wide" disabled>ارفع المستوى (بقي ${M.fmt(u.cost - st.res)})</button>`}</section>
+  <section class="card"><b>مهام ${b.name}</b>${ts.length ? ts.map(t => `<div class="ln" data-act="taskOpen" data-id="${t.id}"><span>${esc(t.name)}</span><small class="muted">أ${t.week} · ${M.fmt(t.done)} من ${t.planned}</small></div>`).join('') : '<p class="muted">لا مهام مفتوحة</p>'}</section>
+  <section class="card"><b>ما يفتحه المستوى ${u.next}</b><p class="muted small">شكل أكبر للمبنى${u.next === 3 || u.next === 5 ? ' (درجة رسم جديدة)' : ''}.</p></section>`;
+}
+const buildingSVG = (id, lvl) => buildingSVGRaw(id, lvl, 0, 30);
+function regionsView() {
+  return `<section class="card"><b>الأقاليم الخمسة</b><p class="muted small">كل عصر مرحلة من الخطة. تُفتح بالنتائج لا بالنقاط.</p>${regions(S.era)}
+  <p class="small" id="regionInfo">العصر ${S.era}: ${ERAS[S.era].name} (${ERAS[S.era].phase}) · مفتوح</p></section>`;
+}
+
+// ———— المهارات ————
+function skillsView() {
+  const pts = M.skillLevels(S);
+  return `<section class="card">${SKILLS.map(s => { const p = pts[s] || 0, l = M.skillLevel(p), r = p % SKILL_STEP;
+    return `<div class="sk"><div class="row between"><b>${s}</b><span class="lvl">م${l}</span></div><small class="muted">${M.fmt(r)} من ${SKILL_STEP} كبسولات للمستوى ${l + 1} · المجموع ${M.fmt(p)}</small><div class="bar"><i style="width:${r / SKILL_STEP * 100}%"></i></div></div>`; }).join('')}</section>
+  <p class="muted small">ربط المهمة بالمهارة يُعدّل من صفحة المهمة.</p>`;
+}
+
+// ———— الإحصاء ————
+function statsView() {
+  const d = M.todayISO(), w = M.currentWeek(d), m = M.monthOf(d) || { start: WEEKS[0].start, end: d, name: 'الشهر 1' };
+  const wd = M.sumCaps(M.capsIn(S, w.start, w.end)), wt = M.weekTarget(S, w);
+  const md = M.sumCaps(M.capsIn(S, m.start, m.end)), mt = Math.round(M.plannedTo(S, m.start, m.end));
+  const all = M.sumCaps(S.caps), allT = WEEKS.reduce((a, x) => a + M.weekTarget(S, x), 0);
+  const ml = M.monthLate(S, d), g = M.gateStats(S, d), hz = M.hifzPace(S, d);
+  const bar = (n, v, goal = 'الهدف 80%') => `<div class="row between mt"><span>${n}</span><span>${Math.round(v * 100)}% <small class="muted">· ${goal}</small></span></div><div class="bar mk"><i style="width:${Math.min(100, v * 100)}%"></i></div>`;
+  const weeksChart = view.showChart ? `<div class="chart">${WEEKS.map(x => { const p = M.weekTarget(S, x), dn = M.sumCaps(M.capsIn(S, x.start, x.end)); return `<div class="wk" title="${x.label || 'الأسبوع ' + x.n}: ${M.fmt(dn)} من ${p}"><i class="p" style="height:${p / 38 * 100}%"></i><i class="d" style="height:${dn / 38 * 100}%"></i></div>`; }).join('')}</div><div class="xl">${WEEKS.map(x => `<span>${x.n < 13 ? x.n : 'ع'}</span>`).join('')}</div><div class="legend"><i class="p"></i>المخطط <i class="d"></i>المنجز</div>` : '';
+  return `${ml && ml.late > 0.2 ? `<div class="banner warn">⚠ ${ml.m.name} متأخر ${Math.round(ml.late * 100)}% (الحد 20%): تنفيذ أم افتراض؟</div>` : ''}
+  <section class="card" data-act="chart"><b>الكبسولات</b> <small class="muted">· لمسة = رسم الأسابيع</small>
+    <div class="kpi"><div><b>${M.fmt(wd)} من ${wt}</b><small>الأسبوع</small></div><div><b>${M.fmt(md)} من ${mt}</b><small>${m.name}</small></div><div><b>${M.fmt(all)} من ${allT}</b><small>المرحلة</small></div></div>
+    <small class="muted">الاحتياط: بقي ${M.fmt(M.reserveLeft(S))} من ${RESERVE_START} · المرحّل: ${S.tasks.filter(t => t.carried && !t.deleted).length} مهمة${ml ? ` · تأخر الشهر ${Math.round(ml.late * 100)}%` : ''}</small>${weeksChart}</section>
+  <section class="card"><b>بوابة التطور</b> <small class="muted">${g.trial ? '· تجربة، تُحسب من 3 جانفي' : '· من 3 جانفي'}</small>
+    ${bar('النوم', g.sleep)}${bar('القراءة', g.read)}${bar('الإنجليزية', g.english)}
+    <div class="row between mt"><span>أسابيع الرياضة</span><span>${g.sportOk} من ${g.sportWeeks} <small class="muted">· الهدف 80% من الأسابيع</small></span></div></section>
+  <section class="card"><b>بوابة العبادة</b>
+    <div class="row between mt"><span>الخمس كاملة</span><span>${g.five} من ${g.days} يوماً</span></div>
+    <div class="row between mt"><span>أول الوقت</span><span class="muted">${M.parse(d).getDay() === 6 && g.firstPct !== null ? Math.round(g.firstPct * 100) + '%' : 'يُراجع يوم السبت'}</span></div>
+    <div class="row between mt"><span>وتيرة الحفظ</span><span>${hz.week} آية في 7 أيام</span></div></section>
+  <section class="card"><b>بوابة المال</b><div class="row between mt"><span>قرار نوع العمل</span><span class="muted">الأسبوع 9</span></div><small class="muted">الأرقام في جدول الأرقام، هنا الحالة فقط.</small></section>`;
+}
+
+// ———— العادات ————
+function habitsView() {
+  const d = view.habitDate || M.todayISO(), w = M.currentWeek(d), hd = S.habits[d] || {}, tg = habitTargets(w.n);
+  const sp = M.sportWeek(S, w);
+  const ev = S.neg.events, wk = ev.filter(e => e.date >= w.start && e.date <= w.end).length;
+  const pw = WEEKS.find(x => x.n === w.n - 1); const prev = pw ? ev.filter(e => e.date >= pw.start && e.date <= pw.end).length : null;
+  const dayNav = `<div class="row between"><b>${d === M.todayISO() ? 'اليوم · ' : ''}${M.longDate(d)}</b><span>${d === M.todayISO() ? '<button class="chip" data-act="habitDay" data-d="-1">سجّل أمس</button>' : '<button class="chip" data-act="habitDay" data-d="0">اليوم</button>'}</span></div>`;
+  const row = (id, name, sub, on) => `<div class="hb" data-act="habit" data-id="${id}" data-d="${d}"><span class="ck ${on ? 'on' : ''}">${on ? '✓' : ''}</span><div><b>${name}</b><small class="muted">${sub}</small></div></div>`;
+  return `${dayNav}
+    ${row('sleep', 'النوم في الساعة الثابتة', 'لا يُمسّ', hd.sleep)}
+    ${row('read', 'القراءة', 'الهدف ' + tg.read, hd.read)}
+    ${row('english', 'الإنجليزية', 'لمسة = تمّت اليوم', hd.english)}
+    ${row('sport', 'الرياضة اليوم', `هذا الأسبوع ${sp} من ${tg.sport} ${tg.sportNote}`, hd.sport)}
+    <section class="neg"><b>${esc(S.neg.name)}</b> <small class="muted">· هذا الأسبوع ${wk}${prev !== null ? ` (الماضي ${prev})` : ''}</small>
+      <button class="btn neg-btn wide" data-act="negOpen">حدث الآن</button><small class="muted">بلا لوم: التسجيل نفسه خطوة.</small></section>
+    ${view.negPick ? negPicker() : ''}`;
+}
+function negPicker() {
+  const trig = [...new Set([...DEFAULT_TRIGGERS, ...S.neg.triggers])];
+  return `<div class="sheet"><b>ما الذي سبقها؟</b><div class="chips">${trig.map(t => `<button class="chip lg" data-act="negLog" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>
+    <div class="row gap"><input id="newTrig" placeholder="محفز جديد"><button class="btn" data-act="negNew">أضف</button></div><button class="btn wide" data-act="negClose">إلغاء</button></div>`;
+}
+
+// ———— العبادة ————
+function worshipView() {
+  const d = view.worshipDate || M.todayISO(), mo = M.monthNumber(d), it = worshipItems(mo), w = S.worship[d] || {};
+  const p = w.p || {}, a = w.a || {}, x = w.x || {};
+  const tog = (on, label, act, k) => `<button class="tg ${on ? 'on' : ''}" data-act="${act}" data-k="${k}" data-d="${d}">${label}</button>`;
+  const hz = M.hifzPace(S, d);
+  const remaining = JUZ_AMMA_AYAT - hz.total;
+  const eta = hz.week > 0 ? Math.ceil(Math.max(0, remaining) / hz.week) : null;
+  return `<div class="worship">
+  <div class="row between"><b>${d === M.todayISO() ? 'اليوم · ' : ''}${M.longDate(d)}</b>${d === M.todayISO() ? '<button class="chip" data-act="worshipDay" data-d="-1">سجّل أمس</button>' : '<button class="chip" data-act="worshipDay" data-d="0">اليوم</button>'}</div>
+  <details open class="sec"><summary>الصلوات</summary>${PRAYERS.map(pr => `<div class="pr"><b>${pr.name}</b><span>${tog(p[pr.id]?.d, 'صُلّيت', 'pray', pr.id + ':d')}${tog(p[pr.id]?.f, 'أول الوقت', 'pray', pr.id + ':f')}</span></div>`).join('')}</details>
+  <details open class="sec"><summary>الأذكار</summary><div class="chips">${it.adhkar.map(z => tog(a[z.id], z.name, 'dhikr', z.id)).join('')}</div>
+    ${it.extra.length ? `<div class="chips">${it.extra.map(z => tog(x[z.id], z.name, 'extra', z.id)).join('')}</div>` : ''}</details>
+  <details open class="sec"><summary>الحفظ</summary>
+    ${(w.h || []).map((h, i) => `<div class="ln"><span>سورة ${M.surahName(h.s)} من ${h.from} إلى ${h.to}</span><button class="chip" data-act="hifzDel" data-i="${i}" data-d="${d}">حذف</button></div>`).join('')}
+    <div class="row gap wrap"><select id="hS">${SURAHS.map(s => `<option value="${s[0]}" ${(view.lastSurah || 78) == s[0] ? 'selected' : ''}>${s[1]} (${s[2]})</option>`).join('')}</select>
+    <input id="hF" type="number" min="1" placeholder="من" class="num"><input id="hT" type="number" min="1" placeholder="إلى" class="num"><button class="btn" data-act="hifzAdd" data-d="${d}">سجّل</button></div>
+    <small class="muted">الوتيرة: ${hz.week} آية في آخر 7 أيام · المحفوظ المسجّل ${hz.total} آية${eta ? ` · جزء عمّ بهذه الوتيرة في نحو ${eta} أسبوعاً` : ''}</small></details>
+  ${it.ramadan ? `<details open class="sec"><summary>رمضان</summary><div class="chips">${tog(w.fast, 'صائم', 'fast', 'fast')}</div>
+    <label class="row gap">ختمة التلاوة: أجزاء اليوم <input id="khatma" type="number" min="0" step="0.5" class="num" value="${w.k || ''}" data-d="${d}"></label>
+    <small class="muted">مجموع الختمة: ${M.fmt(Object.values(S.worship).reduce((s2, v) => s2 + (+v.k || 0), 0))} من 30 جزءاً</small></details>` : ''}
+  </div>`;
+}
+
+// ———— السبت ————
+function summaryText() {
+  const d = M.todayISO(), w = M.currentWeek(d), tgt = M.weekTarget(S, w), dn = M.sumCaps(M.capsIn(S, w.start, w.end));
+  const late = M.weekTasks(S, w.n).filter(t => t.done < t.planned).map(t => `${t.name.split(':')[0].split('(')[0].trim()} (${M.fmt(t.planned - t.done)})`);
+  const days = M.daysBetween(w.start, w.end > d ? d : w.end);
+  const hc = id => days.filter(x => S.habits[x]?.[id]).length;
+  const ev = S.neg.events.filter(e => e.date >= w.start && e.date <= w.end);
+  const cnt = {}; ev.forEach(e => cnt[e.trigger] = (cnt[e.trigger] || 0) + 1);
+  const top = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0];
+  const five = days.filter(x => PRAYERS.every(p => S.worship[x]?.p?.[p.id]?.d)).length;
+  let fN = 0, fD = 0; days.forEach(x => PRAYERS.forEach(p => { const v = S.worship[x]?.p?.[p.id]; if (v?.d) { fD++; if (v.f) fN++; } }));
+  const ayat = days.reduce((s2, x) => s2 + (S.worship[x]?.h || []).reduce((a, h) => a + h.to - h.from + 1, 0), 0);
+  const ml = M.monthLate(S, d);
+  const res = M.sumCaps(M.capsIn(S, w.start, w.end).filter(c => c.reserve));
+  return [
+    `ملخص السبت · ${w.label || 'الأسبوع ' + w.n} (${M.shortDate(w.start)} – ${M.shortDate(w.end)})`,
+    `الكبسولات: منجز ${M.fmt(dn)} من ${tgt}${S.weekModes[w.n] === 'duty' ? ' (أسبوع مناوبة)' : ''}`,
+    `المتأخر: ${late.length ? late.join('، ') : 'لا شيء'}`,
+    ml ? `${ml.m.name}: التأخر ${Math.round(ml.late * 100)}%${ml.late > 0.2 ? ' ⚠ فوق 20%' : ''}` : '',
+    `العادات: النوم ${hc('sleep')} من ${days.length} · القراءة ${hc('read')} من ${days.length} · الإنجليزية ${hc('english')} من ${days.length} · الرياضة ${hc('sport')} من ${habitTargets(w.n).sport}`,
+    `${S.neg.name}: ${ev.length} مرات${top ? ` · أكثر محفز: ${top[0]} (${top[1]})` : ''}`,
+    `العبادة: الخمس كاملة ${five} من ${days.length} · أول الوقت ${fD ? Math.round(fN / fD * 100) : 0}% · الحفظ ${ayat} آية`,
+    `الاحتياط: ${M.fmt(res)} هذا الأسبوع (بقي ${M.fmt(M.reserveLeft(S))}) · المرحّل: ${S.tasks.filter(t => t.carried && !t.deleted).length}`,
+  ].filter(Boolean).join('\n');
+}
+function saturdayView() {
+  const w = M.currentWeek(), nw = WEEKS.find(x => x.n === w.n + 1);
+  const copied = S.copiedWeeks.includes(w.n), backed = S.backupWeeks.includes(w.n), distd = nw && S.dist[nw.n] && Object.keys(S.dist[nw.n]).length;
+  return `<section class="card"><h3 class="step"><span class="n ${copied ? 'ok' : ''}">${copied ? '✓' : 1}</span>الملخص</h3><pre id="sum">${esc(summaryText())}</pre><button class="btn primary wide" data-act="copySum">انسخ الملخص</button></section>
+  <section class="card"><h3 class="step"><span class="n ${backed ? 'ok' : ''}">${backed ? '✓' : 2}</span>النسخة المشفّرة</h3><small class="muted">آخر نسخة: ${S.lastBackup ? M.longDate(S.lastBackup.slice(0, 10)) : 'لا شيء بعد'} · مشفّرة برمز الفتح</small><button class="btn green wide" data-act="backup">أنشئ النسخة وشاركها</button></section>
+  <section class="card"><h3 class="step"><span class="n ${distd ? 'ok' : ''}">${distd ? '✓' : 3}</span>الأسبوع القادم</h3>${nw ? distView(nw) : '<p class="muted">لا أسبوع بعد هذا.</p>'}</section>`;
+}
+function distView(w) {
+  const ts = M.weekTasks(S, w.n), days = M.daysBetween(w.start, w.end), dist = S.dist[w.n] || {};
+  const used = id => days.reduce((a, d) => a + (dist[d] || []).filter(x => x.taskId === id).reduce((b, x) => b + x.caps, 0), 0);
+  return `<small class="muted">${w.label || 'الأسبوع ' + w.n} · ${M.weekTarget(S, w)} كبسولة · المس مهمة ثم يوماً</small>
+   <div class="chips">${ts.map(t => { const u = used(t.id); return `<button class="chip ${view.pick === t.id ? 'sel' : ''} ${u >= t.planned ? 'full' : ''}" data-act="pick" data-id="${t.id}">${esc(t.name.split(':')[0].split('(')[0].trim())} ${u}/${t.planned}</button>`; }).join('')}</div>
+   ${days.map(d => { const list = dist[d] || []; const tot = list.reduce((a, x) => a + x.caps, 0);
+     return `<div class="day" data-act="putDay" data-d="${d}" data-w="${w.n}"><div class="row between"><b>${M.dayName(d)} ${M.parse(d).getDate()}</b><small>${tot}</small></div>${list.map((x, i) => `<button class="chip sm" data-act="unput" data-d="${d}" data-w="${w.n}" data-i="${i}">${esc((S.tasks.find(t => t.id === x.taskId)?.name || '').split(':')[0].split('(')[0].trim())} ×${x.caps} ✕</button>`).join('')}</div>`; }).join('')}
+   <div class="row gap"><button class="btn grow" data-act="autoDist" data-w="${w.n}">وزّع تلقائياً</button><button class="btn grow" data-act="clearDist" data-w="${w.n}">امسح التوزيع</button></div>`;
+}
+function autoDistribute(n) {
+  const w = WEEKS.find(x => x.n === n), days = M.daysBetween(w.start, w.end).filter(d => M.dayPlan({ ...S, dist: {} }, d) > 0);
+  const quota = Object.fromEntries(days.map(d => [d, Math.round(M.dayPlan({ ...S, dist: {} }, d))]));
+  const dist = {}; let di = 0;
+  for (const t of M.weekTasks(S, n)) {
+    let left = Math.ceil(t.planned - t.done);
+    while (left > 0 && di < days.length) {
+      const d = days[di]; const used = (dist[d] || []).reduce((a, x) => a + x.caps, 0); const room = quota[d] - used;
+      if (room <= 0) { di++; continue; }
+      const take = Math.min(room, left); (dist[d] = dist[d] || []).push({ taskId: t.id, caps: take }); left -= take;
+    }
+    if (left > 0) { const d = days[days.length - 1]; (dist[d] = dist[d] || []).push({ taskId: t.id, caps: left }); }
+  }
+  S.dist[n] = dist;
+}
+
+// ———— الإعدادات ————
+function settingsView() {
+  const w = M.currentWeek(), d = M.todayISO();
+  return `<section class="card form"><b>الأسبوع ${w.n}</b>
+    <label class="check"><input type="checkbox" id="dutyWeek" ${S.weekModes[w.n] === 'duty' ? 'checked' : ''}> أسبوع مناوبة (10 كبسولات)</label>
+    ${S.weekModes[w.n] === 'duty' ? `<p class="small muted">النقص يُعوَّض: 6 من الاحتياط على 3 أسابيع + 6 ترحيل. أول المهام القابلة للترحيل: ${M.liveTasks(S).filter(t => t.carry && t.done < t.planned).slice(0, 2).map(t => esc(t.name)).join('، ') || 'لا شيء'}</p>` : ''}
+    <b class="mt">اليوم ${M.longDate(d)}</b>
+    <div class="chips">${[['', 'عادي'], ['sick', 'مرض'], ['holiday', 'عطلة']].map(([k, n]) => `<button class="chip ${(S.dayModes[d] || '') === k ? 'sel' : ''}" data-act="dayMode" data-k="${k}">${n}</button>`).join('')}</div></section>
+  ${S.tasks.length ? '' : '<section class="card form"><b>ملف الخطة</b><button class="btn primary wide" data-act="importPlan">اختر ملف الخطة</button></section>'}
+  <section class="card form"><b>العادة السلبية</b><label>اسمها (يظهر لك وحدك)<input id="negName" value="${esc(S.neg.name)}"></label></section>
+  <section class="card form"><b>النسخ والاسترجاع</b><button class="btn green wide" data-act="backup">أنشئ نسخة مشفّرة وشاركها</button>
+    <button class="btn wide" data-act="restore">استرجع من نسخة</button><small class="muted">الاسترجاع يستبدل كل البيانات الحالية بالنسخة.</small></section>
+  <section class="card form"><b>الأمان</b><button class="btn wide" data-act="lock">اقفل الآن</button><small class="muted">يُقفل وحده بعد 15 دقيقة بلا استعمال.</small></section>
+  <p class="muted small center">الإمبراطورية · الإصدار 1.0 · بياناتك مشفّرة في هذا الجهاز فقط</p>`;
+}
+
+// ———— النسخ والاسترجاع ————
+async function doBackup() {
+  await saveNow(); const box = await DB.get('box');
+  const name = `empire-backup-${M.todayISO()}.json`;
+  const file = new File([JSON.stringify(box)], name, { type: 'application/json' });
+  const w = M.currentWeek();
+  const mark = () => { S.lastBackup = new Date().toISOString(); if (!S.backupWeeks.includes(w.n)) { S.backupWeeks.push(w.n); M.addResource(S, 'wall', 1); } save(); render(); };
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'نسخة الإمبراطورية' }); mark(); toast('شُوركت النسخة'); return; }
+  } catch (e) { if (e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click(); mark(); toast('نُزّلت النسخة');
+}
+function restoreFlow() {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json';
+  inp.onchange = async () => {
+    let box; try { box = JSON.parse(await inp.files[0].text()); if (box.app !== 'empire') throw 0; } catch { toast('الملف ليس نسخة من الإمبراطورية'); return; }
+    pinPad('استرجاع النسخة', 'اكتب رمز هذه النسخة', async p => {
+      try { const k = await C.deriveKey(p, box.salt); const st = await C.decryptJSON(k, box); await DB.put('box', box); KEY = k; SALT = box.salt; S = M.migrate(st); lastActive = Date.now(); view = { ...view, tab: 'stats', screen: null }; start(); toast('استُرجعت النسخة: ' + M.fmt(M.sumCaps(S.caps)) + ' كبسولة'); }
+      catch { err('الرمز غير صحيح لهذه النسخة'); }
+    });
+  };
+  inp.click();
+}
+
+// ———— الأحداث ————
+async function onClick(e) {
+  const el = e.target.closest('[data-act]'); if (!el || !S) return;
+  if (!touch()) return;
+  const a = el.dataset.act, id = el.dataset.id;
+  switch (a) {
+    case 'importPlan': pickPlan(render); return;
+    case 'tab': view.tab = id; view.screen = null; view.negPick = false; break;
+    case 'back': view.screen = null; break;
+    case 'open': view.screen = el.dataset.s; break;
+    case 'bigcity': view.bigCity = !view.bigCity; break;
+    case 'building': view.screen = 'building'; view.arg = id; if (id === 'mosque') { view.screen = null; view.tab = 'worship'; } break;
+    case 'region': { const i = +id; const inf = $('#regionInfo'); if (inf) inf.textContent = `العصر ${i}: ${ERAS[i].name} (${ERAS[i].phase}) · ${i <= S.era ? 'مفتوح' : 'يُفتح بالانتقال إلى ' + ERAS[i].phase}`; return; }
+    case 'startCap': startCapsule(id); return;
+    case 'plus': M.logCapsule(S, id, 1, 'plus'); save(); { const bb = S.tasks.find(t => t.id === id)?.building; toast(`+1 ${BYID[bb]?.res || ''} ← ${BNAME[bb] || ''}`); }; break;
+    case 'capPause': { const tm = S.timer; if (tm.pausedAt) { tm.pausedTotal += Date.now() - tm.pausedAt; tm.pausedAt = null; } else tm.pausedAt = Date.now(); save(); break; }
+    case 'capStop': S.timer.pausedAt = S.timer.pausedAt || Date.now(); S.timer.phase = 'ask'; save(); break;
+    case 'capEnd': { const v = +el.dataset.v, rsv = $('#fromReserve')?.checked; const t = S.tasks.find(x => x.id === S.timer.taskId);
+      if (v > 0) M.logCapsule(S, S.timer.taskId, v, 'timer', rsv);
+      S.timer = { taskId: S.timer.taskId, start: Date.now(), pausedTotal: 0, pausedAt: null, phase: 'break' }; save();
+      if (v > 0 && t) toast(`+${v} ${BYID[t.building].res} ← ${BNAME[t.building]}`); break; }
+    case 'capNext': { const n = M.nextTask(S); S.timer = null; if (n) { startCapsule(n.id); return; } view.screen = null; save(); break; }
+    case 'capDone': S.timer = null; view.screen = null; save(); break;
+    case 'tasksTab': view.tasksTab = id; break;
+    case 'taskOpen': view.screen = 'task'; view.arg = id; break;
+    case 'taskNew': view.screen = 'task'; view.arg = 'new'; view.newWeek = +el.dataset.week; break;
+    case 'taskSave': { const name = $('#tName').value.trim(); if (!name) { toast('اكتب اسم المهمة'); return; }
+      const vals = { name, planned: Math.max(0.5, +$('#tPlanned').value || 1), week: +$('#tWeek').value, building: $('#tBld').value, skill: $('#tSkill').value, carry: $('#tCarry').checked };
+      if (id === 'new') S.tasks.push({ id: 't' + Date.now(), order: 100 + S.tasks.length, done: 0, carried: false, deleted: false, when: '', ...vals });
+      else Object.assign(S.tasks.find(t => t.id === id), vals);
+      save(); view.screen = null; view.tab = 'tasks'; toast('حُفظت'); break; }
+    case 'taskDel': if (!confirmInline(el, 'اضغط مرة أخرى للحذف')) return; S.tasks.find(t => t.id === id).deleted = true; save(); view.screen = null; break;
+    case 'carry': S.tasks.find(t => t.id === id).carried = true; save(); view.screen = null; toast('رُحّلت إلى المرحلة 1'); break;
+    case 'unCarry': e.stopPropagation(); S.tasks.find(t => t.id === id).carried = false; save(); break;
+    case 'upgrade': if (M.upgrade(S, id)) { save(); toast('ارتفع ' + BNAME[id] + ' إلى المستوى ' + S.buildings[id].level + ' 🎉'); } break;
+    case 'upHQ': if (M.upgradeHQ(S)) { save(); toast('ارتفع المقر إلى ' + S.hq + ' 🎉'); } break;
+    case 'chart': view.showChart = !view.showChart; break;
+    case 'habit': { const d = el.dataset.d, hd = M.habitDay(S, d), on = !hd[id]; hd[id] = on;
+      const bid = { read: 'library', english: 'school', sport: 'training' }[id]; if (bid) M.addResource(S, bid, on ? 1 : -1); save(); break; }
+    case 'habitDay': view.habitDate = el.dataset.d === '0' ? null : M.addDays(M.todayISO(), -1); break;
+    case 'negOpen': view.negPick = true; break;
+    case 'negClose': view.negPick = false; break;
+    case 'negLog': S.neg.events.push({ ts: new Date().toISOString(), date: M.todayISO(), trigger: el.dataset.t }); view.negPick = false; save(); toast('سُجّل. ما البديل الأفضل في المرة القادمة؟'); break;
+    case 'negNew': { const v = $('#newTrig').value.trim(); if (v && !S.neg.triggers.includes(v)) { S.neg.triggers.push(v); save(); } break; }
+    case 'worshipDay': view.worshipDate = el.dataset.d === '0' ? null : M.addDays(M.todayISO(), -1); break;
+    case 'pray': { const [p, k] = el.dataset.k.split(':'); const w = S.worship[el.dataset.d] = S.worship[el.dataset.d] || {}; w.p = w.p || {}; const v = w.p[p] = w.p[p] || {};
+      v[k] = !v[k]; if (k === 'f' && v.f) v.d = true; if (k === 'd' && !v.d) v.f = false; save(); break; }
+    case 'dhikr': case 'extra': { const w = S.worship[el.dataset.d] = S.worship[el.dataset.d] || {}; const key = a === 'dhikr' ? 'a' : 'x'; w[key] = w[key] || {}; w[key][el.dataset.k] = !w[key][el.dataset.k]; save(); break; }
+    case 'fast': { const w = S.worship[el.dataset.d] = S.worship[el.dataset.d] || {}; w.fast = !w.fast; save(); break; }
+    case 'hifzAdd': { const s = +$('#hS').value, f = +$('#hF').value, t = +$('#hT').value, max = SURAHS.find(x => x[0] === s)[2];
+      if (!f || !t || f > t || t > max) { toast(`الآيات من 1 إلى ${max}، و«من» ≤ «إلى»`); return; }
+      const w = S.worship[el.dataset.d] = S.worship[el.dataset.d] || {}; (w.h = w.h || []).push({ s, from: f, to: t }); view.lastSurah = s; save(); break; }
+    case 'hifzDel': S.worship[el.dataset.d].h.splice(+el.dataset.i, 1); save(); break;
+    case 'copySum': { const txt = summaryText(); try { await navigator.clipboard.writeText(txt); } catch { const r = document.createRange(); r.selectNode($('#sum')); getSelection().removeAllRanges(); getSelection().addRange(r); document.execCommand('copy'); }
+      const w = M.currentWeek(); if (!S.copiedWeeks.includes(w.n)) S.copiedWeeks.push(w.n); save(); toast('نُسخ الملخص ✓'); break; }
+    case 'backup': await doBackup(); return;
+    case 'restore': if (!confirmInline(el, 'اضغط مرة أخرى: ستُستبدل البيانات الحالية')) return; restoreFlow(); return;
+    case 'lock': await saveNow(); lockNow(); return;
+    case 'pick': view.pick = view.pick === id ? null : id; break;
+    case 'putDay': { if (e.target.closest('[data-act="unput"]') || !view.pick) { if (!view.pick) toast('المس مهمة أولاً'); if (!view.pick) return; }
+      const n = +el.dataset.w, d = el.dataset.d; const dist = S.dist[n] = S.dist[n] || {}; const list = dist[d] = dist[d] || [];
+      const ex = list.find(x => x.taskId === view.pick); if (ex) ex.caps++; else list.push({ taskId: view.pick, caps: 1 }); save(); break; }
+    case 'unput': { e.stopPropagation(); const n = +el.dataset.w, d = el.dataset.d, l = S.dist[n][d]; const x = l[+el.dataset.i]; x.caps--; if (x.caps <= 0) l.splice(+el.dataset.i, 1); save(); break; }
+    case 'autoDist': autoDistribute(+el.dataset.w); save(); break;
+    case 'clearDist': S.dist[+el.dataset.w] = {}; save(); break;
+    case 'dayMode': { const d = M.todayISO(); if (el.dataset.k) S.dayModes[d] = el.dataset.k; else delete S.dayModes[d]; save(); break; }
+    default: return;
+  }
+  const y = document.querySelector('.main')?.scrollTop || 0;
+  render();
+  const m = document.querySelector('.main'); if (m && ['habit', 'pray', 'dhikr', 'extra', 'fast', 'pick', 'putDay', 'unput', 'hifzAdd', 'hifzDel', 'negNew', 'chart', 'plus', 'unCarry', 'dayMode'].includes(a)) m.scrollTop = y;
+}
+function confirmInline(el, msg) { if (el.dataset.armed) return true; el.dataset.armed = '1'; el.textContent = msg; setTimeout(() => { delete el.dataset.armed; }, 4000); return false; }
+function onInput(e) {
+  if (!S) return;
+  if (e.target.id === 'negName') { S.neg.name = e.target.value || 'العادة السلبية'; save(); }
+}
+function onChange(e) {
+  if (!S || !touch()) return;
+  if (e.target.id === 'dutyWeek') { const n = M.currentWeek().n; if (e.target.checked) S.weekModes[n] = 'duty'; else delete S.weekModes[n]; save(); render(); }
+  if (e.target.id === 'khatma') { const d = e.target.dataset.d; const w = S.worship[d] = S.worship[d] || {}; w.k = +e.target.value || 0; save(); render(); }
+}
+
+boot();

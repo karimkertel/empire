@@ -1,0 +1,146 @@
+// منطق البيانات والحسابات (بلا واجهة)
+import { WEEKS, MONTHS, NO_CAPSULE_DAYS, HOLIDAYS, DAY_WEIGHT, BUILDINGS, BUILDING_BY_NAME, costFor, GATE_START, RESERVE_START, habitTargets, SKILL_STEP, SURAHS } from './plan.js';
+
+export const pad = n => String(n).padStart(2, '0');
+export const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export const todayISO = () => iso(new Date());
+export const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+export const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); };
+export function daysBetween(a, b) { const out = []; for (let d = a; d <= b; d = addDays(d, 1)) out.push(d); return out; }
+const DAY_NAMES = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+const MONTH_NAMES = ['جانفي', 'فيفري', 'مارس', 'أفريل', 'ماي', 'جوان', 'جويلية', 'أوت', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+export const dayName = s => DAY_NAMES[parse(s).getDay()];
+export const longDate = s => { const d = parse(s); return `${DAY_NAMES[d.getDay()]} ${d.getDate()} ${MONTH_NAMES[d.getMonth()]}`; };
+export const shortDate = s => { const d = parse(s); return `${d.getDate()} ${MONTH_NAMES[d.getMonth()]}`; };
+export const fmt = v => (Math.round(v * 10) / 10).toString();
+
+export const planTasks = arr => arr.map(t => ({ ...t, building: BUILDING_BY_NAME[t.building] || t.building || 'library', done: 0, carried: false, deleted: false }));
+export function newState(tasks = []) {
+  const buildings = {};
+  for (const b of BUILDINGS) buildings[b.id] = { level: 1, res: 0 };
+  return {
+    v: 1, created: new Date().toISOString(),
+    tasks: planTasks(tasks),
+    caps: [], dist: {}, habits: {}, neg: { name: 'العادة السلبية', triggers: [], events: [] },
+    worship: {}, buildings, hq: 2, era: 0, dayModes: {}, weekModes: {}, skills: {},
+    timer: null, lastBackup: null, backupWeeks: [], copiedWeeks: [],
+  };
+}
+export function migrate(s) { // حماية بسيطة لحقول ناقصة
+  const n = newState();
+  for (const k of Object.keys(n)) if (s[k] === undefined) s[k] = n[k];
+  return s;
+}
+
+export const weekOf = d => WEEKS.find(w => d >= w.start && d <= w.end) || null;
+export function currentWeek(d = todayISO()) {
+  const w = weekOf(d); if (w) return w;
+  return WEEKS.find(w => w.start > d) || WEEKS[WEEKS.length - 1];
+}
+export const monthOf = d => MONTHS.find(m => d >= m.start && d <= m.end) || null;
+export const monthNumber = d => (monthOf(d) || (d < MONTHS[0].start ? MONTHS[0] : MONTHS[MONTHS.length - 1])).n;
+
+export const liveTasks = s => s.tasks.filter(t => !t.deleted && !t.carried);
+export const weekTasks = (s, n) => liveTasks(s).filter(t => t.week === n).sort((a, b) => a.order - b.order);
+export function nextTask(s, d = todayISO()) {
+  const w = currentWeek(d);
+  const later = liveTasks(s).filter(t => t.week >= w.n && t.done < t.planned).sort((a, b) => a.week - b.week || a.order - b.order);
+  return later[0] || null;
+}
+export function weekTarget(s, w) {
+  const sum = weekTasks(s, w.n).reduce((a, t) => a + t.planned, 0);
+  return s.weekModes[w.n] === 'duty' ? Math.min(10, sum) : sum;
+}
+export const capsIn = (s, a, b) => s.caps.filter(c => c.date >= a && c.date <= b);
+export const sumCaps = list => list.reduce((a, c) => a + c.value, 0);
+
+function isOffDay(s, d) {
+  if (d >= NO_CAPSULE_DAYS.from && d <= NO_CAPSULE_DAYS.to) return true;
+  if (HOLIDAYS.includes(d)) return true;
+  return s.dayModes[d] === 'sick' || s.dayModes[d] === 'holiday';
+}
+// حصة اليوم: من التوزيع إن وُجد، وإلا حصة الأسبوع مقسومة على أيامه بأوزان السعة
+export function dayPlan(s, d) {
+  const w = weekOf(d); if (!w || isOffDay(s, d)) return 0;
+  const dist = s.dist[w.n];
+  if (dist && Object.keys(dist).length) return (dist[d] || []).reduce((a, x) => a + x.caps, 0);
+  const days = daysBetween(w.start, w.end).filter(x => !isOffDay(s, x));
+  const tot = days.reduce((a, x) => a + DAY_WEIGHT[parse(x).getDay()], 0);
+  // أسبوعا أمريكا: حصة متساوية في الأيام
+  const even = w.n <= 2;
+  const share = even ? 1 / days.length : DAY_WEIGHT[parse(d).getDay()] / tot;
+  return weekTarget(s, w) * share;
+}
+export function plannedTo(s, a, b) { return daysBetween(a, b).reduce((x, d) => x + dayPlan(s, d), 0); }
+export function monthLate(s, d = todayISO()) {
+  const m = monthOf(d); if (!m) return null;
+  // المخطط حتى أمس (اليوم لم ينتهِ بعد)، والمنجز حتى الآن
+  const y = addDays(d, -1);
+  const planned = y < m.start ? 0 : plannedTo(s, m.start, y);
+  const done = sumCaps(capsIn(s, m.start, d));
+  if (planned < 4) return { m, planned, done, late: 0 };
+  return { m, planned, done, late: Math.max(0, (planned - done) / planned) };
+}
+export function reserveLeft(s) { return RESERVE_START - sumCaps(s.caps.filter(c => c.reserve)); }
+
+export function addResource(s, bid, v) {
+  if (!bid || !s.buildings[bid] || bid === 'embassy') return;
+  s.buildings[bid].res = Math.max(0, s.buildings[bid].res + v);
+}
+export function logCapsule(s, taskId, value, src, reserve = false) {
+  const t = s.tasks.find(x => x.id === taskId);
+  const d = todayISO();
+  s.caps.push({ id: 'c' + Date.now(), ts: new Date().toISOString(), date: d, taskId, value, src, reserve, building: t?.building || null, skill: t?.skill || null });
+  if (t) t.done = Math.round((t.done + value) * 10) / 10;
+  if (t) addResource(s, t.building, value);
+}
+export function upgradeInfo(s, bid) {
+  const b = s.buildings[bid]; const next = b.level + 1; const cost = costFor(next);
+  return { next, cost, have: b.res, capped: next > s.hq, ready: b.res >= cost && next <= s.hq };
+}
+export function upgrade(s, bid) {
+  const u = upgradeInfo(s, bid); if (!u.ready) return false;
+  s.buildings[bid].res -= u.cost; s.buildings[bid].level = u.next; return true;
+}
+const OPEN = BUILDINGS.filter(b => !b.locked).map(b => b.id);
+export function hqInfo(s) {
+  const behind = OPEN.filter(id => s.buildings[id].level < s.hq);
+  return { ready: behind.length === 0, behind };
+}
+export function upgradeHQ(s) { if (!hqInfo(s).ready) return false; s.hq += 1; return true; }
+
+export function skillLevels(s) {
+  const out = {};
+  for (const c of s.caps) if (c.skill) out[c.skill] = (out[c.skill] || 0) + c.value;
+  return out;
+}
+export const skillLevel = pts => 1 + Math.floor(pts / SKILL_STEP);
+
+// العادات
+export function habitDay(s, d) { return s.habits[d] || (s.habits[d] = {}); }
+export function sportWeek(s, w) { return daysBetween(w.start, w.end).filter(d => s.habits[d]?.sport).length; }
+export function gateStats(s, d = todayISO()) {
+  const from = GATE_START;
+  const trial = d < from;
+  const start = trial ? WEEKS[0].start : from;
+  const days = daysBetween(start, d).filter(x => !(x >= NO_CAPSULE_DAYS.from && x <= NO_CAPSULE_DAYS.to) || true);
+  const pct = id => days.length ? days.filter(x => s.habits[x]?.[id]).length / days.length : 0;
+  const weeks = WEEKS.filter(w => w.start >= start && w.end < d); // أسابيع مكتملة
+  const sportOk = weeks.filter(w => sportWeek(s, w) >= habitTargets(w.n).sport).length;
+  const worshipDays = days.filter(x => s.worship[x]);
+  const five = days.filter(x => { const p = s.worship[x]?.p || {}; return ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'].every(k => p[k]?.d); }).length;
+  let firstN = 0, firstD = 0;
+  for (const x of days) { const p = s.worship[x]?.p || {}; for (const k in p) if (p[k]?.d) { firstD++; if (p[k].f) firstN++; } }
+  return { trial, days: days.length, sleep: pct('sleep'), read: pct('read'), english: pct('english'), sportWeeks: weeks.length, sportOk, five, worshipDays: worshipDays.length, firstPct: firstD ? firstN / firstD : null };
+}
+
+// الحفظ
+export function hifzPace(s, d = todayISO()) {
+  const last7 = daysBetween(addDays(d, -6), d);
+  let ayat = 0, total = 0;
+  for (const [day, w] of Object.entries(s.worship)) for (const h of (w.h || [])) {
+    const n = Math.max(0, h.to - h.from + 1); total += n; if (last7.includes(day)) ayat += n;
+  }
+  return { week: ayat, total };
+}
+export const surahName = n => (SURAHS.find(x => x[0] === +n) || [0, '؟'])[1];
