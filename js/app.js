@@ -61,7 +61,7 @@ function pickPlan(done) {
     try {
       const f = JSON.parse(await inp.files[0].text());
       if (f.app !== 'empire-plan' || !Array.isArray(f.tasks) || !f.tasks.length) throw 0;
-      S.tasks = M.planTasks(f.tasks); await saveNow(); toast(`أُضيفت ${f.tasks.length} مهمة من الخطة`); done();
+      S.tasks = M.planTasks(f.tasks); S.goals = f.goals || {}; await saveNow(); toast(`أُضيفت ${f.tasks.length} مهمة من الخطة`); done();
     } catch { toast('هذا ليس ملف خطة الإمبراطورية'); }
   };
   inp.click();
@@ -200,7 +200,7 @@ function tasksView() {
   const ts = M.weekTasks(S, w.n), tgt = M.weekTarget(S, w), dn = M.sumCaps(M.capsIn(S, w.start, w.end));
   const duty = S.weekModes[w.n] === 'duty';
   return tabs + `<div class="card"><div class="row between"><b>${w.label || 'الأسبوع ' + w.n} · ${M.shortDate(w.start)} – ${M.shortDate(w.end)}</b><b>${M.fmt(dn)} من ${tgt}</b></div>
-    <small class="muted">هدف الأسبوع: ${esc(w.goal)}</small>${duty ? '<div class="banner soft">أسبوع مناوبة · 10 كبسولات · مهام خفيفة فقط</div>' : ''}${w.ramadan ? '<div class="banner soft">رمضان · الرياضة خفيفة</div>' : ''}</div>
+    <small class="muted">هدف الأسبوع: ${esc((S.goals || {})[w.n] || '—')}</small>${duty ? '<div class="banner soft">أسبوع مناوبة · 10 كبسولات · مهام خفيفة فقط</div>' : ''}${w.ramadan ? '<div class="banner soft">رمضان · الرياضة خفيفة</div>' : ''}</div>
     ${ts.map(t => taskRow(t)).join('') || '<div class="empty">لا مهام هذا الأسبوع</div>'}
     <button class="btn wide" data-act="taskNew" data-week="${w.n}">+ أضف مهمة</button>`;
 }
