@@ -262,10 +262,10 @@ function beep() { try { navigator.vibrate?.([200, 100, 200]); const a = new Audi
 
 // ———— المهام ————
 function taskRow(t, opts = {}) {
-  const dots = Array.from({ length: t.planned }, (_, i) => `<i class="${i < t.done ? 'd' : ''}"></i>`).join('');
+  const dots = Array.from({ length: Math.ceil(t.planned) }, (_, i) => `<i class="${i < t.done ? 'd' : ''}"></i>`).join('');
   return `<div class="task ${t.done >= t.planned ? 'done' : ''}" data-act="taskOpen" data-id="${t.id}">
     <div class="row between"><b>${esc(t.name)}</b>${t.extra ? '<span class="tag">🔁 متكررة</span>' : t.carry ? '<span class="tag">قابلة للترحيل</span>' : ''}</div>
-    <div class="row between"><small class="muted">${BNAME[t.building]}</small><small>${M.fmt(t.done)} من ${t.planned}</small></div>
+    <div class="row between"><small class="muted">${BNAME[t.building]}</small><small>${t.closed ? '✓ أُنجزت' : `${M.fmt(t.done)} من ${t.planned}`}</small></div>
     <div class="dots-s">${dots}</div>${opts.restore ? `<button class="btn sm" data-act="unCarry" data-id="${t.id}">أرجعها للخطة</button>` : ''}</div>`;
 }
 function tasksView() {
@@ -299,7 +299,9 @@ function taskEditView(id) {
     <label class="check"><input type="checkbox" id="tCarry" ${t.carry ? 'checked' : ''}> قابلة للترحيل</label>
     ${t.id === 'new' ? '<label class="check"><input type="checkbox" id="tRepeat"> 🔁 تتكرر كل أسبوع (خارج أرقام الخطة)</label>' : t.rec ? '<label class="check"><input type="checkbox" id="tStopRec"> أوقف تكرار هذه المهمة من الأسبوع القادم</label>' : ''}
     ${t.when ? `<p class="muted small">تنتهي عندما: ${esc(t.when)}</p>` : ''}
-    ${t.id !== 'new' ? `<p class="small">المنجز: ${M.fmt(t.done)} من ${t.planned}</p>` : ''}
+    ${t.id !== 'new' ? `<p class="small">المنجز: ${M.fmt(t.done)} من ${t.planned}${t.closed ? ` · ✓ أُنجزت (كانت ${t.plannedOrig})` : ''}</p>` : ''}
+    ${t.id !== 'new' && !t.closed && t.done < t.planned ? (() => { const left = Math.round((t.planned - t.done) * 10) / 10, r = Math.ceil(left / 2);
+      return `<button class="btn green wide" data-act="taskFinish" data-id="${t.id}">✓ أنجزت المهمة</button><small class="muted">بقي ${M.fmt(left)}: ${r} للاحتياط، والباقي يُمحى من الخطة.</small>`; })() : ''}
     <button class="btn primary wide" data-act="taskSave" data-id="${t.id}">حفظ</button>
     ${t.id !== 'new' ? `<div class="row gap"><button class="btn grow" data-act="startCap" data-id="${t.id}">▶ كبسولة لها</button><button class="btn grow" data-act="plus" data-id="${t.id}"><bdi dir="ltr">+1</bdi></button></div>
     ${t.carry && !t.carried ? `<button class="btn wide" data-act="carry" data-id="${t.id}">رحّل إلى المرحلة 1</button>` : ''}
@@ -922,6 +924,7 @@ async function onClick(e) {
         if (t.rec && $('#tStopRec')?.checked) { const r = S.recurring.find(x => x.id === t.rec); if (r) { r.active = false; M.logPlan(S, id, 'أُوقف التكرار', r.name, ''); } } }
       save(); view.screen = null; view.tab = 'tasks'; toast('حُفظت'); break; }
     case 'taskDel': if (!confirmInline(el, 'اضغط مرة أخرى للحذف')) return; { const t = S.tasks.find(t => t.id === id); t.deleted = true; M.logPlan(S, id, 'حُذفت', t.name, ''); } save(); view.screen = null; break;
+    case 'taskFinish': { const r = M.finishTask(S, id); if (!r) return; save(); view.screen = null; toast(r.left ? `وفّرت ${M.fmt(r.left)}: ${r.toRes} للاحتياط ✓` : 'أُنجزت المهمة ✓', 4000); celebrate(true); break; }
     case 'taskRestore': { const t = S.tasks.find(t => t.id === id); t.deleted = false; M.logPlan(S, id, 'استُعيدت', '', t.name); save(); toast('استُعيدت المهمة'); break; }
     case 'carry': S.tasks.find(t => t.id === id).carried = true; M.logPlan(S, id, 'رُحّلت', '', 'المرحلة 1'); save(); view.screen = null; toast('رُحّلت إلى المرحلة 1'); break;
     case 'unCarry': e.stopPropagation(); S.tasks.find(t => t.id === id).carried = false; save(); break;

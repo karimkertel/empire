@@ -23,7 +23,7 @@ export function newState(tasks = []) {
     tasks: planTasks(tasks),
     caps: [], dist: {}, habits: {}, neg: { name: 'العادة السلبية', triggers: [], events: [], resists: [] },
     worship: {}, buildings, hq: 2, era: 0, dayModes: {}, weekModes: {}, skills: {},
-    timer: null, lastBackup: null, backupWeeks: [], copiedWeeks: [], dayOrder: {}, seenBadges: null, moments: {}, decor: [], boxes: [], wonders: [], planLog: [], recurring: null, achievements: [], challenges: [], audit: null, sleep: {},
+    timer: null, lastBackup: null, backupWeeks: [], copiedWeeks: [], dayOrder: {}, seenBadges: null, moments: {}, decor: [], boxes: [], wonders: [], planLog: [], recurring: null, achievements: [], challenges: [], audit: null, sleep: {}, reserveAdds: [],
   };
 }
 export function migrate(s) { // حماية بسيطة لحقول ناقصة
@@ -82,7 +82,16 @@ export function monthLate(s, d = todayISO()) {
   if (planned < 4) return { m, planned, done, late: 0 };
   return { m, planned, done, late: Math.max(0, (planned - done) / planned) };
 }
-export function reserveLeft(s) { return RESERVE_START - sumCaps(s.caps.filter(c => c.reserve)); }
+export function reserveLeft(s) { return RESERVE_START + (s.reserveAdds || []).reduce((a, x) => a + x.n, 0) - sumCaps(s.caps.filter(c => c.reserve)); }
+// إنجاز المهمة قبل استهلاك كل كبسولاتها: نصف الباقي (مقرّباً للأعلى) يذهب إلى الاحتياط، والنصف الآخر يُمحى
+export function finishTask(s, id) {
+  const t = s.tasks.find(x => x.id === id); if (!t || t.closed) return null;
+  const left = Math.max(0, Math.round((t.planned - t.done) * 10) / 10), toRes = Math.ceil(left / 2);
+  t.plannedOrig = t.planned; t.planned = t.done; t.closed = new Date().toISOString().slice(0, 10);
+  if (toRes > 0) (s.reserveAdds = s.reserveAdds || []).push({ taskId: id, n: toRes, date: t.closed });
+  logPlan(s, id, 'أُنجزت مبكراً', String(t.plannedOrig), `${fmt(t.done)} (للاحتياط ${toRes})`);
+  return { left, toRes };
+}
 
 export function addResource(s, bid, v) {
   if (!bid || !s.buildings[bid] || bid === 'embassy') return;
