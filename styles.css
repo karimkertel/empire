@@ -207,3 +207,7 @@ body.dark .resist-btn{background:#14351f;color:#bbf7d0;border-color:#166534}
 .ch-dots{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}.ch-dots i{width:14px;height:14px;border-radius:4px;background:var(--line)}.ch-dots i.on{background:var(--green)}.ch-dots.d30 i{width:10px;height:10px;border-radius:3px}
 .sheet-in{padding:10px;margin-top:8px;border:1px dashed var(--line);border-radius:12px}
 .calm-t{width:100%;border-collapse:collapse;font-size:14px;margin-top:6px}.calm-t th,.calm-t td{padding:6px 4px;text-align:center;border-bottom:1px solid var(--line)}.calm-t th{font-weight:600;color:var(--muted);font-size:13px}
+/* لا تكبير بالضغط مرتين في iPhone، ولا تكبير عند الكتابة */
+html,body,button,a,input,select,textarea,label,summary,[data-act],.pad button{touch-action:manipulation}
+input,select,textarea{font-size:16px!important}
+.pad button{user-select:none;-webkit-user-select:none}

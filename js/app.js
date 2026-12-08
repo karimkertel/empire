@@ -940,3 +940,5 @@ function onChange(e) {
 }
 
 boot();
+// Safari يتجاهل user-scalable أحياناً: نمنع تكبير الإصبعين. الضغط المزدوج يمنعه touch-action في CSS
+document.addEventListener('gesturestart', e => e.preventDefault(), { passive: false });
