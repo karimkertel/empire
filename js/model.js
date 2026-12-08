@@ -23,7 +23,7 @@ export function newState(tasks = []) {
     tasks: planTasks(tasks),
     caps: [], dist: {}, habits: {}, neg: { name: 'العادة السلبية', triggers: [], events: [] },
     worship: {}, buildings, hq: 2, era: 0, dayModes: {}, weekModes: {}, skills: {},
-    timer: null, lastBackup: null, backupWeeks: [], copiedWeeks: [], dayOrder: {},
+    timer: null, lastBackup: null, backupWeeks: [], copiedWeeks: [], dayOrder: {}, seenBadges: null,
   };
 }
 export function migrate(s) { // حماية بسيطة لحقول ناقصة
@@ -166,4 +166,40 @@ export function dayList(s, d = todayISO()) {
   const ord = (s.dayOrder || {})[d];
   if (ord) items.sort((a, b) => (ord.indexOf(a.task.id) + 1 || 999) - (ord.indexOf(b.task.id) + 1 || 999));
   return { plan, items };
+}
+
+// خريطة الحفظ: لكل سورة عدد الآيات المسجّلة (بلا تكرار)
+export function hifzMap(s) {
+  const sets = {};
+  for (const w of Object.values(s.worship)) for (const h of (w.h || [])) {
+    const set = sets[h.s] || (sets[h.s] = new Set());
+    for (let a = h.from; a <= h.to; a++) set.add(a);
+  }
+  return Object.fromEntries(Object.entries(sets).map(([k, v]) => [k, v.size]));
+}
+
+// الأوسمة: تُحسب من البيانات، ولا لوم فيها: وسام حصلت عليه، أو وسام لم يأتِ بعد
+export function badges(s, d = todayISO()) {
+  const total = sumCaps(s.caps), days = [...new Set(s.caps.map(c => c.date))];
+  const fullDay = days.some(x => { const p = dayPlan(s, x); return p > 0 && sumCaps(capsIn(s, x, x)) >= Math.round(p); });
+  const fullWeek = WEEKS.some(w => w.end < d && sumCaps(capsIn(s, w.start, w.end)) >= weekTarget(s, w));
+  const count = id => Object.values(s.habits).filter(h => h[id]).length;
+  const fiveDays = Object.values(s.worship).filter(w => ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'].every(k => w.p?.[k]?.d)).length;
+  const lv = Object.entries(s.buildings).filter(([k]) => k !== 'embassy').map(([, b]) => b.level);
+  const mp = hifzMap(s), fullSurah = SURAHS.some(([n, , ay]) => (mp[n] || 0) >= ay);
+  return [
+    ['first', '🔨', 'أول كبسولة', 'سجّل كبسولتك الأولى', total >= 1],
+    ['day', '☀️', 'يوم كامل', 'أكمل حصة يوم واحد', fullDay],
+    ['week', '🏅', 'أسبوع كامل', 'أكمل هدف أسبوع', fullWeek],
+    ['c25', '🧱', '25 كبسولة', `${fmt(Math.min(total, 25))} من 25`, total >= 25],
+    ['c100', '🏛', '100 كبسولة', `${fmt(Math.min(total, 100))} من 100`, total >= 100],
+    ['sleep7', '🌙', '7 ليالٍ في الموعد', `${Math.min(count('sleep'), 7)} من 7`, count('sleep') >= 7],
+    ['read10', '📖', '10 أيام قراءة', `${Math.min(count('read'), 10)} من 10`, count('read') >= 10],
+    ['eng10', '🗣', '10 أيام إنجليزية', `${Math.min(count('english'), 10)} من 10`, count('english') >= 10],
+    ['up', '⬆️', 'أول مبنى يرتفع', 'ارفع مبنى إلى المستوى 2', lv.some(l => l >= 2)],
+    ['allup', '🏙', 'كل المباني م2', `${lv.filter(l => l >= 2).length} من ${lv.length}`, lv.every(l => l >= 2)],
+    ['five7', '🕌', 'الخمس كاملة 7 أيام', `${Math.min(fiveDays, 7)} من 7`, fiveDays >= 7],
+    ['surah', '✨', 'أول سورة كاملة', 'سجّل حفظ سورة كاملة', fullSurah],
+    ['backup', '🛡', 'أول نسخة مشفّرة', 'من شاشة السبت', (s.backupWeeks || []).length >= 1],
+  ].map(([id, ic, name, hint, ok]) => ({ id, ic, name, hint, ok }));
 }

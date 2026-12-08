@@ -111,9 +111,19 @@ function render() {
   const key = [scr, view.tab, view.arg].join('|'), same = key === lastKey, oldMain = $('.main'), keep = same && oldMain ? oldMain.scrollTop : 0;
   $('#app').innerHTML = `<div class="shell">${top}<main class="main${same ? '' : ' enter'}">${body}</main>${nav}</div>`;
   if (keep) $('.main').scrollTop = keep; // لا يقفز إلى الأعلى عند كل نقرة
+  const th = S.theme || 'auto', hr = new Date().getHours();
+  document.body.classList.toggle('dark', th === 'dark' || (th === 'auto' && (hr >= 19 || hr < 5)));
   lastKey = key; wake(scr === 'capsule');
+  checkBadges();
 }
 let lastKey = '';
+function checkBadges() {
+  const got = M.badges(S).filter(b => b.ok);
+  if (!Array.isArray(S.seenBadges)) { S.seenBadges = got.map(b => b.id); save(); return; }
+  const fresh = got.filter(b => !S.seenBadges.includes(b.id)); if (!fresh.length) return;
+  S.seenBadges.push(...fresh.map(b => b.id)); save();
+  setTimeout(() => { toast(fresh.length === 1 ? `وسام جديد ${fresh[0].ic} ${fresh[0].name}` : `${fresh.length} أوسمة جديدة 🎉`); celebrate(true); }, 700);
+}
 // إبقاء الشاشة مضاءة أثناء الكبسولة (إن دعمه الهاتف)
 let wakeL = null;
 async function wake(on) {
@@ -306,6 +316,9 @@ function statsView() {
     <div class="row between mt"><span>الخمس كاملة</span><span>${g.five} من ${g.days} يوماً</span></div>
     <div class="row between mt"><span>أول الوقت</span><span class="muted">${M.parse(d).getDay() === 6 && g.firstPct !== null ? Math.round(g.firstPct * 100) + '%' : 'يُراجع يوم السبت'}</span></div>
     <div class="row between mt"><span>وتيرة الحفظ</span><span>${hz.week} آية في 7 أيام</span></div></section>
+  <section class="card"><b>الأوسمة</b> <small class="muted">· ${M.badges(S).filter(b => b.ok).length} من ${M.badges(S).length}</small>
+    <div class="era"><span>العصر ${S.era} · ${ERAS[S.era].name}</span><span><bdi>${Math.round(all / allT * 100)}%</bdi> نحو ${ERAS[S.era + 1]?.name || '—'}</span></div><div class="bar-p"><i style="width:${Math.min(100, all / allT * 100).toFixed(1)}%"></i></div>
+    <div class="badges">${M.badges(S).map(b => `<div class="bdg ${b.ok ? 'ok' : ''}"><span>${b.ic}</span><b>${b.name}</b><small>${b.ok ? 'حصلت عليه' : b.hint}</small></div>`).join('')}</div></section>
   <section class="card"><b>بوابة المال</b><div class="row between mt"><span>قرار نوع العمل</span><span class="muted">الأسبوع 9</span></div><small class="muted">الأرقام في جدول الأرقام، هنا الحالة فقط.</small></section>`;
 }
 
@@ -328,6 +341,14 @@ function heat(d) {
     cells += x > d ? '<i class="fut"></i>' : `<i class="l${n}" title="${M.shortDate(x)}: ${n} من 4"></i>`;
   }
   return `<div class="heat">${names.map(n => `<b>${n}</b>`).join('')}${cells}</div><div class="legend heat-lg">أقل <i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i> أكثر</div>`;
+}
+
+function hifzGrid() {
+  const mp = M.hifzMap(S);
+  const done = SURAHS.filter(x => x[0] !== 67).reduce((a, x) => a + Math.min(x[2], mp[x[0]] || 0), 0);
+  const tiles = SURAHS.map(([n, name, ay]) => { const v = Math.min(1, (mp[n] || 0) / ay);
+    return `<div class="sr ${v >= 1 ? 'full' : v > 0 ? 'part' : ''}" style="--v:${(v * 100).toFixed(0)}%" title="${name}: ${mp[n] || 0} من ${ay}"><span>${name}</span></div>`; }).join('');
+  return `<div class="hifz-head"><b>جزء عمّ</b><span><bdi>${done}</bdi> من <bdi>${JUZ_AMMA_AYAT}</bdi> آية</span></div><div class="bar-p"><i style="width:${(done / JUZ_AMMA_AYAT * 100).toFixed(1)}%"></i></div><div class="hifz-grid">${tiles}</div>`;
 }
 
 // ———— العادات ————
@@ -370,6 +391,7 @@ function worshipView() {
     ${(w.h || []).map((h, i) => `<div class="ln"><span>سورة ${M.surahName(h.s)} من ${h.from} إلى ${h.to}</span><button class="chip" data-act="hifzDel" data-i="${i}" data-d="${d}">حذف</button></div>`).join('')}
     <div class="row gap wrap"><select id="hS">${SURAHS.map(s => `<option value="${s[0]}" ${(view.lastSurah || 78) == s[0] ? 'selected' : ''}>${s[1]} (${s[2]})</option>`).join('')}</select>
     <input id="hF" type="number" min="1" placeholder="من" class="num"><input id="hT" type="number" min="1" placeholder="إلى" class="num"><button class="btn" data-act="hifzAdd" data-d="${d}">سجّل</button></div>
+    ${hifzGrid()}
     <small class="muted">الوتيرة: ${hz.week} آية في آخر 7 أيام · المحفوظ المسجّل ${hz.total} آية${eta ? ` · جزء عمّ بهذه الوتيرة في نحو ${eta} أسبوعاً` : ''}</small></details>
   ${it.ramadan ? `<details open class="sec"><summary>رمضان</summary><div class="chips">${tog(w.fast, 'صائم', 'fast', 'fast')}</div>
     <label class="row gap">ختمة التلاوة: أجزاء اليوم <input id="khatma" type="number" min="0" step="0.5" class="num" value="${w.k || ''}" data-d="${d}"></label>
@@ -460,11 +482,12 @@ function settingsView() {
     <b class="mt">اليوم ${M.longDate(d)}</b>
     <div class="chips">${[['', 'عادي'], ['sick', 'مرض'], ['holiday', 'عطلة']].map(([k, n]) => `<button class="chip ${(S.dayModes[d] || '') === k ? 'sel' : ''}" data-act="dayMode" data-k="${k}">${n}</button>`).join('')}</div></section>
   ${S.tasks.length ? '' : '<section class="card form"><b>ملف الخطة</b><button class="btn primary wide" data-act="importPlan">اختر ملف الخطة</button></section>'}
+  <section class="card form"><b>المظهر</b><div class="chips">${[['auto', 'تلقائي (ليلي من 7 مساءً)'], ['light', 'فاتح'], ['dark', 'داكن']].map(([k, n]) => `<button class="chip ${(S.theme || 'auto') === k ? 'sel' : ''}" data-act="theme" data-k="${k}">${n}</button>`).join('')}</div></section>
   <section class="card form"><b>العادة السلبية</b><label>اسمها (يظهر لك وحدك)<input id="negName" value="${esc(S.neg.name)}"></label></section>
   <section class="card form"><b>النسخ والاسترجاع</b><button class="btn green wide" data-act="backup">أنشئ نسخة مشفّرة وشاركها</button>
     <button class="btn wide" data-act="restore">استرجع من نسخة</button><small class="muted">الاسترجاع يستبدل كل البيانات الحالية بالنسخة.</small></section>
   <section class="card form"><b>الأمان</b><button class="btn wide" data-act="lock">اقفل الآن</button><small class="muted">يُقفل وحده بعد 15 دقيقة بلا استعمال.</small></section>
-  <p class="muted small center">الإمبراطورية · الإصدار 1.1 · بياناتك مشفّرة في هذا الجهاز فقط</p>`;
+  <p class="muted small center">الإمبراطورية · الإصدار 1.2 · بياناتك مشفّرة في هذا الجهاز فقط</p>`;
 }
 
 // ———— النسخ والاسترجاع ————
@@ -507,6 +530,7 @@ async function onClick(e) {
     case 'startCap': startCapsule(id); return;
     case 'dayMove': { const d = M.todayISO(), ids = M.dayList(S, d).items.map(i => i.task.id), i = ids.indexOf(id), j = i + +el.dataset.k;
       if (i < 0 || j < 0 || j >= ids.length) return; [ids[i], ids[j]] = [ids[j], ids[i]]; S.dayOrder = S.dayOrder || {}; S.dayOrder[d] = ids; save(); break; }
+    case 'theme': S.theme = el.dataset.k; save(); break;
     case 'plus': M.logCapsule(S, id, 1, 'plus'); save(); { const bb = S.tasks.find(t => t.id === id)?.building; toast(`+1 ${BYID[bb]?.res || ''} ← ${BNAME[bb] || ''}`); }; break;
     case 'capPause': { const tm = S.timer; if (tm.pausedAt) { tm.pausedTotal += Date.now() - tm.pausedAt; tm.pausedAt = null; } else tm.pausedAt = Date.now(); save(); break; }
     case 'capStop': S.timer.pausedAt = S.timer.pausedAt || Date.now(); S.timer.phase = 'ask'; save(); break;
