@@ -6,11 +6,18 @@ function box(x, y, w, h, c) {
   const top = [[x, y - h - d], [x + w, y - h], [x, y - h + d], [x - w, y - h]];
   const left = [[x - w, y - h], [x, y - h + d], [x, y + d], [x - w, y]];
   const right = [[x + w, y - h], [x, y - h + d], [x, y + d], [x + w, y]];
-  return `<polygon points="${P(top)}" fill="${c[0]}"/><polygon points="${P(left)}" fill="${c[1]}"/><polygon points="${P(right)}" fill="${c[2]}"/>`;
+  const ao = Math.min(0.18, 5 / Math.max(h, 1));
+  return `<g stroke="#000" stroke-opacity=".14" stroke-width=".6" stroke-linejoin="round"><polygon points="${P(top)}" fill="${c[0]}"/><polygon points="${P(left)}" fill="${c[1]}"/><polygon points="${P(right)}" fill="${c[2]}"/></g>`
+    + faceQuad(x, y, w, h, 'L', 0, 1, 0, ao, '#000', 'opacity=".1"') + faceQuad(x, y, w, h, 'R', 0, 1, 0, ao, '#000', 'opacity=".12"')
+    + `<polyline points="${P([[x - w, y - h], [x, y - h + d], [x + w, y - h]])}" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width=".8"/>`;
 }
 function roof(x, y, w, h, color, k = 0.9) { // سقف هرمي فوق صندوق ارتفاعه h
   const d = w / 2, t = y - h;
-  return `<polygon points="${P([[x - w, t], [x, t - d - w * k], [x, t + d]])}" fill="${shade(color, -12)}"/><polygon points="${P([[x + w, t], [x, t - d - w * k], [x, t + d]])}" fill="${shade(color, -28)}"/>`;
+  const apex = [x, t - d - w * k];
+  let g = `<polygon points="${P([[x - w, t], apex, [x, t + d]])}" fill="${shade(color, -12)}"/><polygon points="${P([[x + w, t], apex, [x, t + d]])}" fill="${shade(color, -28)}"/>`;
+  // خطوط القرميد
+  for (const f of [0.33, 0.66]) g += `<line x1="${(x - w + (apex[0] - x + w) * f).toFixed(1)}" y1="${(t + (apex[1] - t) * f).toFixed(1)}" x2="${(x + (apex[0] - x) * f).toFixed(1)}" y2="${(t + d + (apex[1] - t - d) * f).toFixed(1)}" stroke="#000" stroke-opacity=".15" stroke-width=".7"/>`;
+  return g + `<line x1="${apex[0]}" y1="${apex[1].toFixed(1)}" x2="${x}" y2="${(t + d).toFixed(1)}" stroke="#fff" stroke-opacity=".35" stroke-width=".9"/>`;
 }
 function shade(hex, pct) {
   const n = parseInt(hex.slice(1), 16);
@@ -29,7 +36,7 @@ function windows(x, y, w, h, side, rows, cols, fill = '#fef3c7') {
   let g = ''; rows = Math.min(rows, 3);
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const u0 = 0.12 + c * (0.76 / cols), v0 = 0.18 + r * (0.7 / rows);
-    g += faceQuad(x, y, w, h, side, u0, u0 + 0.76 / cols * 0.55, v0, v0 + 0.7 / rows * 0.5, fill, 'class="win" opacity=".9"');
+    g += faceQuad(x, y, w, h, side, u0, u0 + 0.76 / cols * 0.55, v0, v0 + 0.7 / rows * 0.5, fill, 'class="win" opacity=".9" stroke="#3b2a14" stroke-opacity=".35" stroke-width=".5"');
   }
   return g;
 }
@@ -41,7 +48,7 @@ function plot(x, y, r, c = '#e7dcc0') {
 const flagPole = (x, y, hgt, c) => `<rect x="${x - 0.8}" y="${y - hgt}" width="1.6" height="${hgt}" fill="#374151"/><polygon class="flag" points="${x + 0.8},${y - hgt} ${x + 9},${y - hgt + 3} ${x + 0.8},${y - hgt + 6}" fill="${c}"/>`;
 const shadow = (x, y, w) => `<ellipse cx="${x + w * 0.35}" cy="${y + w * 0.3}" rx="${w * 1.15}" ry="${w * 0.45}" fill="#000" opacity=".12"/>`;
 function tree(x, y, k = 1) {
-  return `<g><rect x="${x - 1.2 * k}" y="${y - 7 * k}" width="${2.4 * k}" height="${7 * k}" fill="#7c4a1e"/><circle cx="${x}" cy="${y - 11 * k}" r="${6 * k}" fill="#4d7c0f"/><circle cx="${x - 2.5 * k}" cy="${y - 13 * k}" r="${3.5 * k}" fill="#65a30d"/></g>`;
+  return `<g><ellipse cx="${x + 2 * k}" cy="${y}" rx="${5 * k}" ry="${2 * k}" fill="#000" opacity=".12"/><rect x="${x - 1.2 * k}" y="${y - 7 * k}" width="${2.4 * k}" height="${7 * k}" fill="#7c4a1e"/><circle cx="${x}" cy="${y - 11 * k}" r="${6 * k}" fill="#4d7c0f"/><circle cx="${x + 2 * k}" cy="${y - 10 * k}" r="${3.6 * k}" fill="#3f6212"/><circle cx="${x - 2.5 * k}" cy="${y - 13 * k}" r="${3.5 * k}" fill="#65a30d"/><circle cx="${x - 3 * k}" cy="${y - 14.5 * k}" r="${1.4 * k}" fill="#a3e635" opacity=".7"/></g>`;
 }
 // خمس درجات: كل مستوى من 1 إلى 5 له شكل، وما بعد 5 يبقى على الخامس
 function tier(level) { return Math.max(1, Math.min(5, level)); }
@@ -157,6 +164,22 @@ export const LAYOUT = {
   hq: [180, 148], training: [278, 140], treasury: [118, 198], mosque: [180, 222], wall: [244, 198], embassy: [318, 222],
 };
 const LABEL_DY = { hq: 22, wall: 26 };
+// الأحياء: أرض ملوّنة خفيفة تحت مباني كل مجال، واسم الحي
+export const DISTRICTS = [
+  { id: 'work', name: 'حيّ العمل', col: '#f59e0b', pts: [[110, 82], [82, 140]], lab: [40, 84] },
+  { id: 'learn', name: 'حيّ التعلّم', col: '#3b82f6', pts: [[180, 36], [250, 82]], lab: [306, 24] },
+  { id: 'money', name: 'حيّ المال', col: '#eab308', pts: [[118, 198]], lab: [70, 214] },
+  { id: 'health', name: 'حيّ الصحة', col: '#22c55e', pts: [[278, 140]], lab: [324, 120] },
+];
+function districts() {
+  let g = '', t = '';
+  for (const D of DISTRICTS) {
+    for (const [x, y] of D.pts) g += `<polygon points="${P([[x, y - 26], [x + 50, y + 2], [x, y + 30], [x - 50, y + 2]])}" fill="${D.col}" opacity=".16" stroke="${D.col}" stroke-opacity=".35" stroke-dasharray="3 3"/>`;
+    if (D.pts.length === 2) { const [[a, b], [c, e]] = D.pts; g += `<line x1="${a}" y1="${b + 2}" x2="${c}" y2="${e + 2}" stroke="${D.col}" stroke-opacity=".16" stroke-width="40" stroke-linecap="round"/>`; }
+    t += `<g class="dist"><rect x="${D.lab[0] - 28}" y="${D.lab[1] - 10}" width="56" height="15" rx="7.5" fill="#fff" fill-opacity=".8" stroke="${D.col}" stroke-width="1"/><text x="${D.lab[0]}" y="${D.lab[1] + 1}" text-anchor="middle" font-size="9" font-weight="700" fill="#1f2937">${D.name}</text></g>`;
+  }
+  return { g, t };
+}
 
 // لون الوقت: فجر، نهار، مغرب، ليل
 export function skyOf(hour) {
@@ -186,7 +209,9 @@ export function city(state, names, hour = new Date().getHours(), gates = []) {
   for (const [cx, cy, rx, ry] of [[30, 30, 80, 45], [340, 40, 70, 45], [20, 250, 90, 45], ...((state.wonders || []).length ? [] : [[345, 255, 70, 40]])]) s += `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="#9ca3af" opacity=".55"/>`;
   s += `<text x="52" y="244" text-anchor="middle" font-size="10" fill="#374151" class="fogtxt">🔒 بيت الأسرة</text>`;
   // طرق وقطع أرض
+ s += `<g stroke="#b9ab88" stroke-width="11" stroke-linecap="round" fill="none" opacity=".5"><path d="M110,82 L250,152 M250,82 L110,152 M82,140 L180,190 L278,140 M118,198 L180,228 L244,198 M180,36 L180,148"/></g>`;
   s += `<g stroke="#e9dfc6" stroke-width="9" stroke-linecap="round" fill="none" opacity=".9"><path d="M110,82 L250,152 M250,82 L110,152 M82,140 L180,190 L278,140 M118,198 L180,228 L244,198 M180,36 L180,148"/></g>`;
+  const dz = districts(); s += dz.g;
   for (const id of Object.keys(LAYOUT)) { const [x, y] = LAYOUT[id]; s += plot(x, y + 2, id === 'hq' ? 44 : 32, id === 'embassy' ? '#d6d3d1' : '#efe6cf'); }
   for (const [tx, ty, k] of [[40, 110, 1], [55, 175, 0.9], [320, 110, 1], [315, 175, 0.85], [148, 112, 0.7], [214, 112, 0.7], [150, 250, 0.8], [292, 248, 0.8], [70, 70, 0.8], [292, 62, 0.8], [225, 20, 0.7], [135, 20, 0.7]]) s += tree(tx, ty, k);
   let labels = '', hits = '';
@@ -215,7 +240,7 @@ export function city(state, names, hour = new Date().getHours(), gates = []) {
   [[20, 8, 55, 30], [335, 30, 60, 40], [34, 248, 50, 18], [345, 258, 45, 14]].forEach(([cx, cy, rx, ry], i) => { hits += `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="transparent" data-act="fog" data-id="${i}" style="cursor:pointer"/>`; });
   { const [wx, wy] = LAYOUT.wall, t = tier(state.buildings.wall?.level || 1), sc = 0.9 + 0.05 * t, ww = 18 * sc;
     for (let i = -1; i <= 1; i++) hits += `<rect x="${wx + i * ww * 0.9 - 3}" y="${wy + i * ww * 0.45 - 16}" width="${ww * 0.45 + 6}" height="20" fill="transparent" data-act="gate" data-id="${i + 1}" style="cursor:pointer"/>`; }
-  return s + labels + hits + `</svg>`;
+  return s + dz.t + labels + hits + `</svg>`;
 }
 
 // شاشة الكبسولة: أساس، ثم المبنى يرتفع مع التقدّم، ورافعة وعمّال، وحلقة تقدّم

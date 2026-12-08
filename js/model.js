@@ -21,14 +21,15 @@ export function newState(tasks = []) {
   return {
     v: 1, created: new Date().toISOString(),
     tasks: planTasks(tasks),
-    caps: [], dist: {}, habits: {}, neg: { name: 'العادة السلبية', triggers: [], events: [] },
+    caps: [], dist: {}, habits: {}, neg: { name: 'العادة السلبية', triggers: [], events: [], resists: [] },
     worship: {}, buildings, hq: 2, era: 0, dayModes: {}, weekModes: {}, skills: {},
-    timer: null, lastBackup: null, backupWeeks: [], copiedWeeks: [], dayOrder: {}, seenBadges: null, moments: {}, decor: [], boxes: [], wonders: [], planLog: [], recurring: null,
+    timer: null, lastBackup: null, backupWeeks: [], copiedWeeks: [], dayOrder: {}, seenBadges: null, moments: {}, decor: [], boxes: [], wonders: [], planLog: [], recurring: null, achievements: [], challenges: [],
   };
 }
 export function migrate(s) { // حماية بسيطة لحقول ناقصة
   const n = newState();
   for (const k of Object.keys(n)) if (s[k] === undefined) s[k] = n[k];
+  if (!Array.isArray(s.neg.resists)) s.neg.resists = [];
   return s;
 }
 
@@ -98,9 +99,14 @@ export function logCapsule(s, taskId, value, src, reserve = false, meta = null) 
   if (t) addResource(s, t.building, bonus ? value * 2 : value);
   return bonus;
 }
+// المستويات الكبيرة (3، 5، 7…) تحتاج إنجازاً حقيقياً مسجّلاً لهذا المبنى، لا الكبسولات وحدها
+export const isBigLevel = n => n >= 3 && n % 2 === 1;
+export const msNeeded = n => isBigLevel(n) ? (n - 1) / 2 : 0;
+export const msHave = (s, bid) => (s.achievements || []).filter(a => a.building === bid).length;
 export function upgradeInfo(s, bid) {
   const b = s.buildings[bid]; const next = b.level + 1; const cost = costFor(next);
-  return { next, cost, have: b.res, capped: next > s.hq, ready: b.res >= cost && next <= s.hq };
+  const need = msNeeded(next), have = msHave(s, bid), msOk = have >= need;
+  return { next, cost, have: b.res, capped: next > s.hq, big: isBigLevel(next), msNeed: need, msHave: have, msOk, ready: b.res >= cost && next <= s.hq && msOk };
 }
 export function upgrade(s, bid) {
   const u = upgradeInfo(s, bid); if (!u.ready) return false;
@@ -278,3 +284,78 @@ export function ensureRecurring(s, d = todayISO()) {
 }
 // سجل تعديل الخطة: لا يضيع تاريخ أي مهمة
 export function logPlan(s, taskId, what, from, to) { (s.planLog = s.planLog || []).push({ ts: new Date().toISOString(), taskId, what, from, to }); if (s.planLog.length > 400) s.planLog.shift(); }
+
+// ———— المجالات (الأحياء) ————
+export const AREAS = [
+  { id: 'work', name: 'العمل', blds: ['workshop', 'sales'], col: '#d97706' },
+  { id: 'learn', name: 'التعلّم', blds: ['library', 'school'], col: '#2563eb' },
+  { id: 'money', name: 'المال', blds: ['treasury'], col: '#ca8a04' },
+  { id: 'health', name: 'الصحة', blds: ['training'], col: '#16a34a' },
+  { id: 'safe', name: 'الأمان', blds: ['wall'], col: '#64748b' },
+];
+export const areaOf = bid => AREAS.find(a => a.blds.includes(bid)) || null;
+export function capsByArea(s, a, b) {
+  const out = Object.fromEntries(AREAS.map(x => [x.id, 0]));
+  for (const c of capsIn(s, a, b)) { const ar = areaOf(c.building); if (ar) out[ar.id] += c.value; }
+  return out;
+}
+// المخطط مقابل المنجز لمهام أسبوع: المنجز داخل الأسبوع نفسه
+export const weekRows = (s, w) => weekTasks(s, w.n).map(t => ({ t, planned: t.planned, done: t.done }));
+// يحتاج انتباهاً: أسباب حقيقية فقط، بلا لوم
+export function attention(s, d = todayISO()) {
+  const w = currentWeek(d), out = [];
+  for (const t of liveTasks(s).filter(t => t.week < w.n && t.done < t.planned && !t.extra)) out.push({ k: 'late', t, txt: `من الأسبوع ${t.week}: بقي ${fmt(t.planned - t.done)}` });
+  const days = daysBetween(w.start, d < w.end ? d : w.end), el = days.length / 7;
+  for (const t of weekTasks(s, w.n).filter(t => !t.extra && t.done < t.planned)) if (el >= 0.57 && t.done / t.planned < el - 0.35) out.push({ k: 'pace', t, txt: `هذا الأسبوع: ${fmt(t.done)} من ${t.planned} وقد مضى ${Math.round(el * 100)}% من الأسبوع` });
+  const recent = s.caps.filter(c => c.outcome && c.date >= addDays(d, -14));
+  const byT = {}; for (const c of recent) if (c.outcome === 'no') byT[c.taskId] = (byT[c.taskId] || 0) + 1;
+  for (const [id, n] of Object.entries(byT)) if (n >= 2) { const t = s.tasks.find(x => x.id === id); if (t && !t.deleted) out.push({ k: 'miss', t, txt: `${n} جلسات لم تحقق هدفها في أسبوعين: قسّم المهمة أو غيّر الطريقة` }); }
+  return out.slice(0, 8);
+}
+// ———— العادة السلبية: المقاومة والاتجاه ————
+export function negWeeks(s, d = todayISO(), n = 6) {
+  const w = currentWeek(d), out = [];
+  for (let i = n - 1; i >= 0; i--) { const x = WEEKS.find(k => k.n === w.n - i); if (!x) continue;
+    const ev = s.neg.events.filter(e => e.date >= x.start && e.date <= x.end).length, rs = (s.neg.resists || []).filter(e => e.date >= x.start && e.date <= x.end).length;
+    out.push({ w: x, ev, rs }); }
+  return out;
+}
+export function negTrend(s, d = todayISO()) {
+  const a = negWeeks(s, d, 4); if (a.length < 2) return null;
+  const prev = a.slice(0, -1), cur = a[a.length - 1];
+  const avg = prev.reduce((x, k) => x + k.ev, 0) / prev.length;
+  const tot = a.reduce((x, k) => x + k.ev + k.rs, 0), rs = a.reduce((x, k) => x + k.rs, 0);
+  return { avg, cur: cur.ev, dir: cur.ev < avg ? 'down' : cur.ev > avg ? 'up' : 'flat', resistPct: tot ? rs / tot : null };
+}
+// ———— التحديات 7/14/30 ————
+// يوم ناجح: العادة معلّمة، أو للعادة السلبية: يوم بلا حدث. لا يُصفَّر شيء: كل محاولة تبقى في السجل
+export const CH_HABITS = [['sleep', 'النوم'], ['read', 'القراءة'], ['english', 'الإنجليزية'], ['sport', 'الرياضة'], ['neg', 'يوم بلا العادة السلبية']];
+export function dayOk(s, hab, x) { return hab === 'neg' ? !s.neg.events.some(e => e.date === x) : !!s.habits[x]?.[hab]; }
+export function chProgress(s, c, d = todayISO()) {
+  const end = addDays(c.start, Math.ceil(c.days * 1.5) - 1);
+  const last = d < end ? addDays(d, -1) : end; // اليوم لم ينتهِ: يُحسب إن عُلّم فقط
+  const days = c.start <= last ? daysBetween(c.start, last) : [];
+  let ok = days.filter(x => dayOk(s, c.habit, x)).length;
+  if (d <= end && c.habit !== 'neg' && dayOk(s, c.habit, d)) ok++;
+  const done = ok >= c.days, expired = !done && d > end;
+  return { ok: Math.min(ok, c.days), done, expired, end, left: Math.max(0, daysBetween(d, end).length - (d > end ? 1 : 0)) };
+}
+// ———— المهارات: مراحل تفتحها إنجازات حقيقية ————
+export const SKILL_STAGES = [{ n: 'مبتدئ', caps: 0, ach: 0 }, { n: 'ممارس', caps: 10, ach: 1 }, { n: 'متمكّن', caps: 30, ach: 2 }, { n: 'خبير', caps: 60, ach: 4 }];
+export function skillStage(s, skill) {
+  const caps = skillLevels(s)[skill] || 0, ach = (s.achievements || []).filter(a => a.skill === skill).length;
+  let i = 0; while (i + 1 < SKILL_STAGES.length && caps >= SKILL_STAGES[i + 1].caps && ach >= SKILL_STAGES[i + 1].ach) i++;
+  return { i, caps, ach, cur: SKILL_STAGES[i], next: SKILL_STAGES[i + 1] || null };
+}
+// ———— سجل العبادة الهادئ: أرقام فقط، بلا نقاط ولا ألوان حكم ————
+export function worshipHistory(s, d = todayISO(), n = 8) {
+  const w = currentWeek(d), out = [];
+  for (let i = 0; i < n; i++) { const x = WEEKS.find(k => k.n === w.n - i); if (!x) break;
+    const days = daysBetween(x.start, x.end < d ? x.end : d);
+    const five = days.filter(y => ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'].every(k => s.worship[y]?.p?.[k]?.d)).length;
+    let f = 0, p = 0; for (const y of days) for (const v of Object.values(s.worship[y]?.p || {})) if (v?.d) { p++; if (v.f) f++; }
+    const adh = days.filter(y => Object.values(s.worship[y]?.a || {}).some(Boolean)).length;
+    const ay = days.reduce((a, y) => a + (s.worship[y]?.h || []).reduce((b, h) => b + h.to - h.from + 1, 0), 0);
+    out.push({ w: x, days: days.length, five, first: p ? Math.round(f / p * 100) : null, adh, ay }); }
+  return out;
+}
