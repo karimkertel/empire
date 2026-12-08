@@ -1,6 +1,7 @@
 import * as C from './crypto.js';
 import * as DB from './store.js';
 import * as M from './model.js';
+import { prayerTimes, hhmm, CITIES, METHODS } from './prayer.js';
 import { WEEKS, BUILDINGS, SKILLS, SKILL_STEP, HABITS, DEFAULT_TRIGGERS, habitTargets, PRAYERS, worshipItems, SURAHS, JUZ_AMMA_AYAT, ERAS, costFor, RESERVE_START, TOTAL, GATE_START } from './plan.js';
 import { city, construction, riseY, regions, DECOR, decorPreview, building as buildingSVGRaw } from './draw.js';
 
@@ -400,7 +401,7 @@ function worshipView() {
   const eta = hz.week > 0 ? Math.ceil(Math.max(0, remaining) / hz.week) : null;
   return `<div class="worship">
   <div class="row between"><b>${d === M.todayISO() ? 'اليوم · ' : ''}${M.longDate(d)}</b>${d === M.todayISO() ? '<button class="chip" data-act="worshipDay" data-d="-1">سجّل أمس</button>' : '<button class="chip" data-act="worshipDay" data-d="0">اليوم</button>'}</div>
-  <details open class="sec"><summary>الصلوات</summary>${PRAYERS.map(pr => `<div class="pr"><b>${pr.name}</b><span>${tog(p[pr.id]?.d, 'صُلّيت', 'pray', pr.id + ':d')}${tog(p[pr.id]?.f, 'أول الوقت', 'pray', pr.id + ':f')}</span></div>`).join('')}</details>
+  <details open class="sec"><summary>الصلوات</summary>${prayerHead(d)}${PRAYERS.map(pr => `<div class="pr ${PT && PT.cur === pr.id && d === M.todayISO() ? 'now' : ''}"><b>${pr.name}${PT ? ` <small class="muted"><bdi>${hhmm(PT.t[pr.id])}</bdi></small>` : ''}</b><span>${tog(p[pr.id]?.d, 'صُلّيت', 'pray', pr.id + ':d')}${tog(p[pr.id]?.f, 'أول الوقت', 'pray', pr.id + ':f')}</span></div>`).join('')}</details>
   <details open class="sec"><summary>الأذكار</summary><div class="chips">${it.adhkar.map(z => tog(a[z.id], z.name, 'dhikr', z.id)).join('')}</div>
     ${it.extra.length ? `<div class="chips">${it.extra.map(z => tog(x[z.id], z.name, 'extra', z.id)).join('')}</div>` : ''}</details>
   <details open class="sec"><summary>الحفظ</summary>
@@ -517,6 +518,20 @@ function hqInside() {
     ${got.length ? `<div class="badges">${got.map(b => `<div class="bdg ok"><span>${b.ic}</span><b>${b.name}</b></div>`).join('')}</div>` : '<p class="muted">أول وسام يأتي مع أول كبسولة.</p>'}</section>`;
 }
 
+// ———— مواقيت الصلاة ————
+let PT = null;
+function cityFor(d) { const pr = S.prayer || {}; const id = pr.next && pr.next.city && d >= pr.next.from ? pr.next.city : pr.city; return CITIES.find(c => c.id === id) || null; }
+function prayerHead(d) {
+  const c = cityFor(d); PT = null;
+  if (!c) return `<p class="small muted">اختر مدينتك في الإعدادات ⚙ لترى المواقيت. <button class="chip" data-act="open" data-s="settings">اختر</button></p>`;
+  const t = prayerTimes(d, c.lat, c.lng, c.method), now = new Date(), ids = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
+  let cur = null; for (const id of ids) if (now >= t[id]) cur = id; if (cur === 'fajr' && now >= t.sunrise) cur = null;
+  const nxt = ids.find(id => t[id] > now); PT = { t, cur };
+  let line = '';
+  if (d === M.todayISO() && nxt) { const m = Math.round((t[nxt] - now) / 60000); line = ` · القادمة ${PRAYERS.find(p => p.id === nxt).name} بعد ${Math.floor(m / 60) ? Math.floor(m / 60) + ' س ' : ''}${m % 60} د`; }
+  return `<p class="small muted">${c.name} · الشروق <bdi>${hhmm(t.sunrise)}</bdi>${line}</p>`;
+}
+
 // ———— صوت هادئ للكبسولة: مطر مولَّد في الهاتف، بلا ملفات ولا إنترنت ————
 let AC = null, rainNode = null;
 function rainOn() {
@@ -599,6 +614,12 @@ function settingsView() {
     <b class="mt">اليوم ${M.longDate(d)}</b>
     <div class="chips">${[['', 'عادي'], ['sick', 'مرض'], ['holiday', 'عطلة']].map(([k, n]) => `<button class="chip ${(S.dayModes[d] || '') === k ? 'sel' : ''}" data-act="dayMode" data-k="${k}">${n}</button>`).join('')}</div></section>
   ${S.tasks.length ? '' : '<section class="card form"><b>ملف الخطة</b><button class="btn primary wide" data-act="importPlan">اختر ملف الخطة</button></section>'}
+  <section class="card form"><b>مواقيت الصلاة</b>
+    <label>مدينتك الآن<select id="prCity"><option value="">اختر</option>${CITIES.map(c => `<option value="${c.id}" ${(S.prayer || {}).city === c.id ? 'selected' : ''}>${c.name}</option>`).join('')}</select></label>
+    <label>ثم من تاريخ<input id="prFrom" type="date" value="${(S.prayer || {}).next?.from || '2026-12-23'}"></label>
+    <label>المدينة الثانية<select id="prNext"><option value="">لا شيء</option>${CITIES.map(c => `<option value="${c.id}" ${(S.prayer || {}).next?.city === c.id ? 'selected' : ''}>${c.name}</option>`).join('')}</select></label>
+    <button class="btn" data-act="savePrayer">احفظ المدينة</button>
+    <small class="muted">الحساب في هاتفك بلا إنترنت، وقد يختلف دقيقة أو دقيقتين عن أذان مسجدك. أمريكا: طريقة ISNA. الجزائر: طريقة الوزارة.</small></section>
   <section class="card form"><b>المظهر</b><div class="chips">${[['auto', 'تلقائي (ليلي من 7 مساءً)'], ['light', 'فاتح'], ['dark', 'داكن']].map(([k, n]) => `<button class="chip ${(S.theme || 'auto') === k ? 'sel' : ''}" data-act="theme" data-k="${k}">${n}</button>`).join('')}</div></section>
   <section class="card form"><b>العادة السلبية</b><label>اسمها (يظهر لك وحدك)<input id="negName" value="${esc(S.neg.name)}"></label></section>
   <section class="card form"><b>النسخ والاسترجاع</b><button class="btn green wide" data-act="backup">أنشئ نسخة مشفّرة وشاركها</button>
@@ -667,6 +688,7 @@ async function onClick(e) {
     case 'repMake': try { el.disabled = true; await makeReport(); } catch (e) { toast('تعذّر تجهيز الصورة'); } break;
     case 'repShare': shareReport(); return;
     case 'sound': S.sound = S.sound === 'rain' ? 'off' : 'rain'; save(); break;
+    case 'savePrayer': S.prayer = { city: $('#prCity').value, next: $('#prNext').value ? { city: $('#prNext').value, from: $('#prFrom').value || '2026-12-23' } : null }; save(); toast('حُفظت المدينة'); break;
     case 'plus': { const bon = M.logCapsule(S, id, 1, 'plus'); save(); const bb = S.tasks.find(t => t.id === id)?.building; toast(`+${bon ? 2 : 1} ${BYID[bb]?.res || ''} ← ${BNAME[bb] || ''}${bon ? ' · ×2 بعد الحصة 🔥' : ''}`); break; }
     case 'capPause': { const tm = S.timer; if (tm.pausedAt) { tm.pausedTotal += Date.now() - tm.pausedAt; tm.pausedAt = null; } else tm.pausedAt = Date.now(); save(); break; }
     case 'capStop': S.timer.pausedAt = S.timer.pausedAt || Date.now(); S.timer.phase = 'ask'; save(); break;
