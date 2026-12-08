@@ -444,7 +444,10 @@ function saturdayView() {
   const copied = S.copiedWeeks.includes(w.n), backed = S.backupWeeks.includes(w.n), distd = nw && S.dist[nw.n] && Object.keys(S.dist[nw.n]).length;
   return `<section class="card"><h3 class="step"><span class="n ${copied ? 'ok' : ''}">${copied ? '✓' : 1}</span>الملخص</h3><pre id="sum">${esc(summaryText())}</pre><button class="btn primary wide" data-act="copySum">انسخ الملخص</button></section>
   <section class="card"><h3 class="step"><span class="n ${backed ? 'ok' : ''}">${backed ? '✓' : 2}</span>النسخة المشفّرة</h3><small class="muted">آخر نسخة: ${S.lastBackup ? M.longDate(S.lastBackup.slice(0, 10)) : 'لا شيء بعد'} · مشفّرة برمز الفتح</small><button class="btn green wide" data-act="backup">أنشئ النسخة وشاركها</button></section>
-  <section class="card"><h3 class="step"><span class="n ${distd ? 'ok' : ''}">${distd ? '✓' : 3}</span>الأسبوع القادم</h3>${nw ? distView(nw) : '<p class="muted">لا أسبوع بعد هذا.</p>'}</section>`;
+  <section class="card"><h3 class="step"><span class="n ${distd ? 'ok' : ''}">${distd ? '✓' : 3}</span>الأسبوع القادم</h3>${nw ? distView(nw) : '<p class="muted">لا أسبوع بعد هذا.</p>'}</section>
+  <section class="card"><h3 class="step"><span class="n">📷</span>تقرير الأسبوع صورة</h3><small class="muted">مدينتك وأرقام الأسبوع في صورة واحدة تحفظها أو تشاركها. لا شيء يغادر هاتفك إلا إن شاركته.</small>
+    <div id="repBox">${reportURL ? `<img src="${reportURL}" class="rep-img" alt="تقرير الأسبوع">` : ''}</div>
+    <div class="row gap">${reportURL ? '<button class="btn green grow" data-act="repShare">شارك أو احفظ الصورة</button>' : ''}<button class="btn grow" data-act="repMake">${reportURL ? 'أعد التجهيز' : 'جهّز الصورة'}</button></div></section>`;
 }
 function distView(w) {
   const ts = M.weekTasks(S, w.n), days = M.daysBetween(w.start, w.end), dist = S.dist[w.n] || {};
@@ -511,6 +514,37 @@ function hqInside() {
     <textarea id="vision" rows="4" placeholder="أين أريد أن أكون بعد عشر سنوات؟">${esc(S.vision || '')}</textarea><button class="btn" data-act="saveVision">احفظ الرؤية</button></section>
   <section class="card"><b>قاعة الأوسمة</b> <small class="muted">· ${got.length} من ${M.badges(S).length}</small>
     ${got.length ? `<div class="badges">${got.map(b => `<div class="bdg ok"><span>${b.ic}</span><b>${b.name}</b></div>`).join('')}</div>` : '<p class="muted">أول وسام يأتي مع أول كبسولة.</p>'}</section>`;
+}
+
+// ———— تقرير الأسبوع صورة ————
+let reportURL = null, reportBlob = null;
+async function makeReport() {
+  const w = M.currentWeek(), W = 1080, H = 1500, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const x = cv.getContext('2d'); x.direction = 'rtl'; x.textAlign = 'right';
+  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#14213d'); g.addColorStop(1, '#1e3a5f'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  const F = (sz, wt = 700) => `${wt} ${sz}px "Segoe UI", Tahoma, "Noto Sans Arabic", Arial, sans-serif`;
+  x.fillStyle = '#fde68a'; x.font = F(58); x.fillText('الإمبراطورية', W - 60, 100);
+  x.fillStyle = '#fff'; x.font = F(40, 400); x.fillText(`${w.label || 'الأسبوع ' + w.n} · ${M.longDate(w.start)} – ${M.longDate(w.end)}`, W - 60, 160);
+  x.fillStyle = '#cbd5e1'; x.font = F(34, 400); x.fillText(`${titleOf()} · المقر ${S.hq}`, W - 60, 210);
+  const svg = city(S, BNAME, 12, gateInfo().map(q => q.col)).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="790" ').replace(/<animateMotion[^>]*\/>/g, '')
+    .replace('</svg>', '<style>.lbl{font:10px Tahoma,sans-serif;fill:#1f2937;paint-order:stroke;stroke:#fffbeb;stroke-width:3px}.smoke circle{fill:#cbd5e1;opacity:.5}</style></svg>');
+  const img = new Image(); const u = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+  await new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = u; });
+  x.save(); x.beginPath(); x.roundRect ? x.roundRect(40, 250, 1000, 790, 28) : x.rect(40, 250, 1000, 790); x.clip(); x.drawImage(img, 40, 250, 1000, 790); x.restore(); URL.revokeObjectURL(u);
+  const dn = M.sumCaps(M.capsIn(S, w.start, w.end)), tg = M.weekTarget(S, w), k = M.streak(S), gs = M.gateStats(S), bd = M.badges(S).filter(b => b.ok).length;
+  const rows = [['الكبسولات', `${M.fmt(dn)} من ${tg}`], ['السلسلة', `${k.cur} أيام · الأفضل ${k.best}`], ['النوم · القراءة · الإنجليزية', `${Math.round(gs.sleep * 100)}% · ${Math.round(gs.read * 100)}% · ${Math.round(gs.english * 100)}%`], ['الأوسمة', `${bd} من ${M.badges(S).length}`]];
+  rows.forEach(([a, b], i) => { const y = 1110 + i * 82; x.fillStyle = '#ffffff14'; x.fillRect(40, y - 52, 1000, 70);
+    x.textAlign = 'right'; x.fillStyle = '#cbd5e1'; x.font = F(36, 400); x.fillText(a, W - 70, y);
+    x.textAlign = 'left'; x.fillStyle = '#fff'; x.font = F(40); x.direction = 'rtl'; x.fillText(b, 70, y); x.textAlign = 'right'; });
+  const pct = tg ? Math.min(1, dn / tg) : 0; x.fillStyle = '#ffffff22'; x.fillRect(40, 1440, 1000, 18); x.fillStyle = '#4ade80'; x.fillRect(1040 - 1000 * pct, 1440, 1000 * pct, 18);
+  reportBlob = await new Promise(r => cv.toBlob(r, 'image/png'));
+  if (reportURL) URL.revokeObjectURL(reportURL); reportURL = URL.createObjectURL(reportBlob);
+}
+async function shareReport() {
+  if (!reportBlob) return;
+  const file = new File([reportBlob], `empire-week-${M.currentWeek().n}.png`, { type: 'image/png' });
+  try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); return; } } catch (e) { if (e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = reportURL; a.download = file.name; a.click(); toast('نُزّلت الصورة');
 }
 
 // ———— صندوق الأسبوع ————
@@ -582,7 +616,7 @@ function restoreFlow() {
 
 // ———— الأحداث ————
 // تراجع: كل نقرة تغيّر البيانات يمكن التراجع عنها خلال 6 ثوانٍ
-const NO_UNDO = new Set(['tab', 'back', 'open', 'bigcity', 'building', 'region', 'startCap', 'capPause', 'capStop', 'capNext', 'capDone', 'chart', 'backup', 'restore', 'lock', 'theme', 'habitDay', 'worshipDay', 'tasksTab', 'taskOpen', 'taskNew', 'importPlan', 'copySum', 'negOpen', 'negClose', 'moment', 'fog', 'gate', 'undo']);
+const NO_UNDO = new Set(['tab', 'back', 'open', 'bigcity', 'building', 'region', 'startCap', 'capPause', 'capStop', 'capNext', 'capDone', 'chart', 'backup', 'restore', 'lock', 'theme', 'habitDay', 'worshipDay', 'tasksTab', 'taskOpen', 'taskNew', 'importPlan', 'copySum', 'negOpen', 'negClose', 'moment', 'fog', 'gate', 'repMake', 'repShare', 'undo']);
 let undoT = null;
 function offerUndo(snap) {
   let u = $('#undo'); if (!u) { u = document.createElement('div'); u.id = 'undo'; document.body.appendChild(u); }
@@ -613,6 +647,8 @@ async function onClick(e) {
     case 'saveVision': S.vision = $('#vision').value.trim(); save(); toast('حُفظت رؤيتك'); break;
     case 'fog': toast(FOG[+id], 5000); return;
     case 'gate': toast(gateInfo()[+id].t, 5000); return;
+    case 'repMake': try { el.disabled = true; await makeReport(); } catch (e) { toast('تعذّر تجهيز الصورة'); } break;
+    case 'repShare': shareReport(); return;
     case 'plus': { const bon = M.logCapsule(S, id, 1, 'plus'); save(); const bb = S.tasks.find(t => t.id === id)?.building; toast(`+${bon ? 2 : 1} ${BYID[bb]?.res || ''} ← ${BNAME[bb] || ''}${bon ? ' · ×2 بعد الحصة 🔥' : ''}`); break; }
     case 'capPause': { const tm = S.timer; if (tm.pausedAt) { tm.pausedTotal += Date.now() - tm.pausedAt; tm.pausedAt = null; } else tm.pausedAt = Date.now(); save(); break; }
     case 'capStop': S.timer.pausedAt = S.timer.pausedAt || Date.now(); S.timer.phase = 'ask'; save(); break;
