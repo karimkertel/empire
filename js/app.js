@@ -21,7 +21,7 @@ function save() { dirty = true; clearTimeout(saveT); saveT = setTimeout(() => sa
 function toast(msg, ms = 2600) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('on'), ms); }
 
 // ———— القفل ————
-function lockNow() { KEY = null; S = null; renderLock(); }
+function lockNow() { try { rainOff(); } catch {} KEY = null; S = null; renderLock(); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && KEY && Date.now() - lastActive > LOCK_MS) saveNow().finally(lockNow); });
 function touch() { if (KEY && Date.now() - lastActive > LOCK_MS) { saveNow().finally(lockNow); return false; } lastActive = Date.now(); return true; }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') touch(); else if (KEY) saveNow(); });
@@ -114,7 +114,7 @@ function render() {
   if (keep) $('.main').scrollTop = keep; // لا يقفز إلى الأعلى عند كل نقرة
   const th = S.theme || 'auto', hr = new Date().getHours();
   document.body.classList.toggle('dark', th === 'dark' || (th === 'auto' && (hr >= 19 || hr < 5)));
-  lastKey = key; wake(scr === 'capsule');
+  lastKey = key; wake(scr === 'capsule'); syncRain();
   checkBadges();
 }
 let lastKey = '';
@@ -208,6 +208,7 @@ function capsuleView() {
   return `<section class="cap ${tm.pausedAt ? 'paused-all' : ''}"><small class="muted">${BNAME[bid]} تُبنى · المستوى ${lvl}</small><h2>${esc(t.name)}</h2>
     <div id="cons">${construction(bid, lvl, tm.el / FOCUS)}</div>
     <div class="time ${tm.pausedAt ? 'paused' : ''}" id="tm">${mmss(left)}</div><p class="muted" id="tmn">${tm.pausedAt ? 'متوقفة · تابع حين تعود' : 'تركيز'}</p>
+    <button class="chip snd" data-act="sound">${S.sound === 'rain' ? '🌧 صوت المطر: يعمل' : '🔈 صوت المطر: مطفأ'}</button>
     <div class="row gap"><button class="btn grow" data-act="capPause">${tm.pausedAt ? '▶ تابع' : '⏸ وقفة'}</button><button class="btn grow" data-act="capStop">■ إنهاء</button></div></section>`;
 }
 const mmss = s => `${M.pad(Math.floor(s / 60))}:${M.pad(s % 60)}`;
@@ -516,6 +517,22 @@ function hqInside() {
     ${got.length ? `<div class="badges">${got.map(b => `<div class="bdg ok"><span>${b.ic}</span><b>${b.name}</b></div>`).join('')}</div>` : '<p class="muted">أول وسام يأتي مع أول كبسولة.</p>'}</section>`;
 }
 
+// ———— صوت هادئ للكبسولة: مطر مولَّد في الهاتف، بلا ملفات ولا إنترنت ————
+let AC = null, rainNode = null;
+function rainOn() {
+  try {
+    if (rainNode) return; AC = AC || new (window.AudioContext || window.webkitAudioContext)(); AC.resume();
+    const len = AC.sampleRate * 3, buf = AC.createBuffer(1, len, AC.sampleRate), d = buf.getChannelData(0); let last = 0;
+    for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; last = (last + 0.02 * w) / 1.02; d[i] = last * 3.2 + w * 0.04; }
+    const src = AC.createBufferSource(); src.buffer = buf; src.loop = true;
+    const f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1400;
+    const g = AC.createGain(); g.gain.value = 0; g.gain.linearRampToValueAtTime(0.5, AC.currentTime + 1.5);
+    src.connect(f).connect(g).connect(AC.destination); src.start(); rainNode = { src, g };
+  } catch { rainNode = null; }
+}
+function rainOff() { if (!rainNode) return; try { const { src, g } = rainNode; g.gain.linearRampToValueAtTime(0, AC.currentTime + 0.6); setTimeout(() => src.stop(), 700); } catch {} rainNode = null; }
+function syncRain() { const tm = S && S.timer; const want = S && S.sound === 'rain' && view.screen === 'capsule' && tm && tm.phase === 'focus' && !tm.pausedAt; if (want) rainOn(); else rainOff(); }
+
 // ———— تقرير الأسبوع صورة ————
 let reportURL = null, reportBlob = null;
 async function makeReport() {
@@ -616,7 +633,7 @@ function restoreFlow() {
 
 // ———— الأحداث ————
 // تراجع: كل نقرة تغيّر البيانات يمكن التراجع عنها خلال 6 ثوانٍ
-const NO_UNDO = new Set(['tab', 'back', 'open', 'bigcity', 'building', 'region', 'startCap', 'capPause', 'capStop', 'capNext', 'capDone', 'chart', 'backup', 'restore', 'lock', 'theme', 'habitDay', 'worshipDay', 'tasksTab', 'taskOpen', 'taskNew', 'importPlan', 'copySum', 'negOpen', 'negClose', 'moment', 'fog', 'gate', 'repMake', 'repShare', 'undo']);
+const NO_UNDO = new Set(['tab', 'back', 'open', 'bigcity', 'building', 'region', 'startCap', 'capPause', 'capStop', 'capNext', 'capDone', 'chart', 'backup', 'restore', 'lock', 'theme', 'habitDay', 'worshipDay', 'tasksTab', 'taskOpen', 'taskNew', 'importPlan', 'copySum', 'negOpen', 'negClose', 'moment', 'fog', 'gate', 'repMake', 'repShare', 'sound', 'undo']);
 let undoT = null;
 function offerUndo(snap) {
   let u = $('#undo'); if (!u) { u = document.createElement('div'); u.id = 'undo'; document.body.appendChild(u); }
@@ -649,6 +666,7 @@ async function onClick(e) {
     case 'gate': toast(gateInfo()[+id].t, 5000); return;
     case 'repMake': try { el.disabled = true; await makeReport(); } catch (e) { toast('تعذّر تجهيز الصورة'); } break;
     case 'repShare': shareReport(); return;
+    case 'sound': S.sound = S.sound === 'rain' ? 'off' : 'rain'; save(); break;
     case 'plus': { const bon = M.logCapsule(S, id, 1, 'plus'); save(); const bb = S.tasks.find(t => t.id === id)?.building; toast(`+${bon ? 2 : 1} ${BYID[bb]?.res || ''} ← ${BNAME[bb] || ''}${bon ? ' · ×2 بعد الحصة 🔥' : ''}`); break; }
     case 'capPause': { const tm = S.timer; if (tm.pausedAt) { tm.pausedTotal += Date.now() - tm.pausedAt; tm.pausedAt = null; } else tm.pausedAt = Date.now(); save(); break; }
     case 'capStop': S.timer.pausedAt = S.timer.pausedAt || Date.now(); S.timer.phase = 'ask'; save(); break;
