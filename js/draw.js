@@ -184,19 +184,23 @@ export function city(state, names, hour = new Date().getHours()) {
   return s + labels + hits + `</svg>`;
 }
 
-// شاشة الكبسولة: المبنى في ثلاث مراحل (أساس، جدران، سقف)
-export function construction(id, level, stage) {
-  let s = `<svg viewBox="-90 -110 180 170" class="build-svg">` + plot(0, 32, 50, '#e7dcc0');
-  if (stage >= 2) s += building(id, level + 1, 0, 30);
-  else if (stage === 1) {
-    s += `<defs><clipPath id="half"><rect x="-90" y="-8" width="180" height="80"/></clipPath></defs>`;
-    s += `<g opacity=".18">${building(id, level + 1, 0, 30)}</g><g clip-path="url(#half)">${building(id, level + 1, 0, 30)}</g>`;
-  } else {
-    s += `<polygon points="0,10 44,32 0,54 -44,32" fill="#b8a582"/><polygon points="-44,32 0,54 0,60 -44,38" fill="#9c8a68"/><polygon points="44,32 0,54 0,60 44,38" fill="#857555"/>`;
-  }
-  // سقالات ورافعة
-  s += `<g stroke="#92400e" stroke-width="1.8" fill="none" opacity=".55"><path d="M-52,-30 V45 M52,-30 V45 M-52,0 H52 M-52,25 H52 M-52,-30 L52,45"/></g>`;
-  s += `<g stroke="#ca8a04" stroke-width="3" fill="none" opacity=".7"><path d="M68,-95 V50 M68,-95 H18 M18,-95 V-70"/></g>`;
+// شاشة الكبسولة: أساس، ثم المبنى يرتفع مع التقدّم، ورافعة وعمّال، وحلقة تقدّم
+export const riseY = p => (70 - Math.max(0, (p - 0.15) / 0.85) * 175).toFixed(1);
+let consN = 0;
+export function construction(id, level, p = 0, done = false) {
+  const cid = 'rise' + (++consN);
+  const R = 84, C = 2 * Math.PI * R;
+  let s = `<svg viewBox="-95 -115 190 180" class="build-svg">`;
+  s += `<circle cx="0" cy="-22" r="${R}" fill="#fff" opacity=".45"/><circle cx="0" cy="-22" r="${R}" fill="none" stroke="#e5e7eb" stroke-width="5"/>`;
+  s += `<circle id="ring" cx="0" cy="-22" r="${R}" fill="none" stroke="${done ? '#16a34a' : '#d4a72c'}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - (done ? 1 : p))).toFixed(1)}" transform="rotate(-90 0 -22) scale(1 1)"/>`;
+  s += plot(0, 32, 50, '#e7dcc0');
+  s += `<polygon points="0,10 44,32 0,54 -44,32" fill="#b8a582"/><polygon points="-44,32 0,54 0,60 -44,38" fill="#9c8a68"/><polygon points="44,32 0,54 0,60 44,38" fill="#857555"/>`;
+  if (done) return s + `<g class="done-b">${building(id, level, 0, 30)}</g><g class="spark"><circle cx="-40" cy="-60" r="2.5"/><circle cx="42" cy="-50" r="2"/><circle cx="0" cy="-95" r="3"/><circle cx="-55" cy="0" r="2"/><circle cx="58" cy="-10" r="2.5"/></g></svg>`;
+  s += `<defs><clipPath id="${cid}"><rect id="riseR" x="-95" y="${riseY(p)}" width="190" height="300"/></clipPath></defs>`;
+  s += `<g opacity=".15">${building(id, level + 1, 0, 30)}</g><g clip-path="url(#${cid})">${building(id, level + 1, 0, 30)}</g>`;
+  s += `<g stroke="#92400e" stroke-width="1.6" fill="none" opacity=".5"><path d="M-50,-25 V42 M50,-25 V42 M-50,5 H50 M-50,28 H50"/></g>`;
+  s += `<g class="crane"><path d="M66,-92 V50" stroke="#ca8a04" stroke-width="3"/><g class="crane-arm"><path d="M66,-92 H10" stroke="#ca8a04" stroke-width="3"/><g class="hook"><path d="M18,-92 V-70" stroke="#374151" stroke-width="1"/><rect x="13" y="-70" width="10" height="7" fill="#b45309"/></g></g></g>`;
+  for (const [x, y, d] of [[-30, 50, 0], [24, 52, 0.5]]) s += `<g class="worker" style="animation-delay:${d}s"><rect x="${x - 2}" y="${y - 8}" width="4" height="7" rx="1.5" fill="#f59e0b"/><circle cx="${x}" cy="${y - 10.5}" r="2.3" fill="#f1c9a5"/><rect x="${x - 2.6}" y="${y - 13.6}" width="5.2" height="2" rx="1" fill="#facc15"/></g>`;
   return s + '</svg>';
 }
 

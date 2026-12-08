@@ -2,7 +2,7 @@ import * as C from './crypto.js';
 import * as DB from './store.js';
 import * as M from './model.js';
 import { WEEKS, BUILDINGS, SKILLS, SKILL_STEP, HABITS, DEFAULT_TRIGGERS, habitTargets, PRAYERS, worshipItems, SURAHS, JUZ_AMMA_AYAT, ERAS, costFor, RESERVE_START, TOTAL, GATE_START } from './plan.js';
-import { city, construction, regions, building as buildingSVGRaw } from './draw.js';
+import { city, construction, riseY, regions, building as buildingSVGRaw } from './draw.js';
 
 const LOCK_MS = 15 * 60 * 1000, FOCUS = 25 * 60, BREAK = 5 * 60;
 const $ = s => document.querySelector(s);
@@ -170,7 +170,7 @@ function capsuleView() {
   const t = S.tasks.find(x => x.id === tm.taskId) || {};
   const bid = t.building || 'workshop', lvl = S.buildings[bid]?.level || 1;
   if (tm.phase === 'ask') {
-    return `<section class="cap end"><h2>كيف كانت الكبسولة؟</h2><p class="muted">${esc(t.name)}</p>
+    return `<section class="cap end"><div class="cons-sm">${construction(bid, lvl, 1, true)}</div><h2>كيف كانت الكبسولة؟</h2><p class="muted">${esc(t.name)}</p>
     <div class="col gap"><button class="btn primary" data-act="capEnd" data-v="1">كاملة</button><button class="btn" data-act="capEnd" data-v="0.5">نصفها</button><button class="btn" data-act="capEnd" data-v="0">لا</button></div>
     <label class="check"><input type="checkbox" id="fromReserve"> كبسولة تعويض من الاحتياط (بقي ${M.fmt(M.reserveLeft(S))})</label></section>`;
   }
@@ -180,8 +180,8 @@ function capsuleView() {
     <div class="row gap"><button class="btn primary grow" data-act="capNext">كبسولة أخرى</button><button class="btn grow" data-act="capDone">انتهيت</button></div></section>`;
   }
   const left = Math.max(0, FOCUS - tm.el), stage = tm.el < 500 ? 0 : tm.el < 1000 ? 1 : 2;
-  return `<section class="cap"><small class="muted">${BNAME[bid]} تُبنى · المستوى ${lvl}</small><h2>${esc(t.name)}</h2>
-    <div id="cons">${construction(bid, lvl, stage)}</div>
+  return `<section class="cap ${tm.pausedAt ? 'paused-all' : ''}"><small class="muted">${BNAME[bid]} تُبنى · المستوى ${lvl}</small><h2>${esc(t.name)}</h2>
+    <div id="cons">${construction(bid, lvl, tm.el / FOCUS)}</div>
     <div class="time ${tm.pausedAt ? 'paused' : ''}" id="tm">${mmss(left)}</div><p class="muted" id="tmn">${tm.pausedAt ? 'متوقفة · تابع حين تعود' : 'تركيز'}</p>
     <div class="row gap"><button class="btn grow" data-act="capPause">${tm.pausedAt ? '▶ تابع' : '⏸ وقفة'}</button><button class="btn grow" data-act="capStop">■ إنهاء</button></div></section>`;
 }
@@ -193,7 +193,10 @@ function renderCapsuleTick() {
     if (tm.el >= FOCUS && !tm.pausedAt) { S.timer.phase = 'ask'; save(); beep(); render(); return; }
     const stage = tm.el < 500 ? 0 : tm.el < 1000 ? 1 : 2;
     const e = $('#tm'); if (e) e.textContent = mmss(Math.max(0, FOCUS - tm.el));
-    if (stage !== lastStage) { lastStage = stage; render(); }
+    const p = Math.min(1, tm.el / FOCUS), ring = $('#ring'), rr = $('#riseR');
+    if (ring) ring.setAttribute('stroke-dashoffset', (2 * Math.PI * 84 * (1 - p)).toFixed(1));
+    if (rr) rr.setAttribute('y', riseY(p));
+    if (stage !== lastStage) { lastStage = stage; }
   } else if (tm.phase === 'break') {
     const e = $('#tm'); if (e) e.textContent = mmss(Math.max(0, BREAK - tm.el));
     if (tm.el >= BREAK && !S.timer.beeped) { S.timer.beeped = true; beep(); }

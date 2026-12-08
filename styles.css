@@ -102,3 +102,15 @@ pre{white-space:pre-wrap;font:14px/1.7 var(--font);background:#f8fafc;border:1px
 .star{animation:twinkle 2.4s ease-in-out infinite}.star:nth-of-type(2n){animation-delay:1.2s}
 @keyframes twinkle{50%{opacity:.25}}
 .glow{filter:drop-shadow(0 0 2px #fde68a)}
+.crane-arm{transform-box:view-box;transform-origin:66px -92px;animation:craneSwing 7s ease-in-out infinite}
+@keyframes craneSwing{50%{transform:rotate(-7deg)}}
+.hook{animation:hook 3.5s ease-in-out infinite}
+@keyframes hook{50%{transform:translateY(22px)}}
+.worker{animation:work .7s ease-in-out infinite alternate}
+@keyframes work{to{transform:translateY(-2px)}}
+.cap.paused-all .crane-arm,.cap.paused-all .hook,.cap.paused-all .worker{animation-play-state:paused}
+.cons-sm .build-svg{width:200px;max-width:60vw}
+.done-b{animation:pop .6s cubic-bezier(.3,1.6,.5,1) both;transform-box:fill-box;transform-origin:50% 100%}
+.spark circle{fill:#facc15;animation:spark 1.6s ease-in-out infinite}.spark circle:nth-child(2n){animation-delay:.8s}
+@keyframes spark{50%{opacity:.15;transform:scale(.4)}}.spark circle{transform-box:fill-box;transform-origin:center}
+#ring{transition:stroke-dashoffset 1s linear}
