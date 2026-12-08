@@ -46,6 +46,8 @@ function tree(x, y, k = 1) {
 // خمس درجات: كل مستوى من 1 إلى 5 له شكل، وما بعد 5 يبقى على الخامس
 function tier(level) { return Math.max(1, Math.min(5, level)); }
 
+// ألوان البوابات الثلاث في السور (المال، التطور، العبادة) تُضبط قبل الرسم
+let GATE_COL = [];
 export function building(id, level, x, y) {
   const t = tier(level);
   const s = 0.9 + 0.05 * t; // يكبر مع المستوى
@@ -101,7 +103,8 @@ export function building(id, level, x, y) {
       if (t >= 5) g += `<path d="M${x - 5 * s},${y - h - w * 0.2} a${5 * s},${6 * s} 0 0 1 ${10 * s},0 z" fill="#d4a72c"/>`;
       break;
     case 'wall':
-      for (let i = -1; i <= 1; i++) g += box(x + i * w * 0.9, y + i * w * 0.45, w * 0.45, h * (0.6 + 0.1 * t), tri('#9ca3af'));
+      for (let i = -1; i <= 1; i++) { const gx = x + i * w * 0.9, gy = y + i * w * 0.45, gh = h * (0.6 + 0.1 * t);
+        g += box(gx, gy, w * 0.45, gh, tri('#9ca3af')) + faceQuad(gx, gy, w * 0.45, gh, 'R', 0.25, 0.75, 0, Math.min(0.7, 13 / gh), GATE_COL[i + 1] || '#4b5563', 'class="gate"'); }
       if (t >= 2) g += box(x + w * 1.8, y + w * 0.9, w * 0.5, h * 1.1, tri('#8b929c'));
       if (t >= 4) g += box(x - w * 1.8, y - w * 0.9, w * 0.5, h * 1.1, tri('#8b929c'));
       if (t >= 5) g += flagPole(x + w * 1.8, y + w * 0.9 - h * 1.1 - 2, 14 * s, '#1d4ed8') + flagPole(x - w * 1.8, y - w * 0.9 - h * 1.1 - 2, 14 * s, '#1d4ed8');
@@ -174,7 +177,8 @@ function people(n) {
   }
   return g;
 }
-export function city(state, names, hour = new Date().getHours()) {
+export function city(state, names, hour = new Date().getHours(), gates = []) {
+  GATE_COL = gates;
   const sky = skyOf(hour);
   let s = `<svg viewBox="0 -24 360 284" class="city-svg sky-${sky.k}" role="img" aria-label="المدينة">`;
   s += `<defs><radialGradient id="grass"><stop offset="0" stop-color="#d4e6b5"/><stop offset=".6" stop-color="#bcd09c"/><stop offset="1" stop-color="#9aa39a"/></radialGradient></defs>`;
@@ -205,6 +209,9 @@ export function city(state, names, hour = new Date().getHours()) {
       for (const [x, y] of [[30, -10], [70, 4], [300, -14], [340, 6], [250, -18], [120, -16], [200, -20]]) s += `<circle cx="${x}" cy="${y}" r="1" fill="#fff" class="star"/>`;
     }
   }
+  [[20, 8, 55, 30], [335, 30, 60, 40], [34, 248, 50, 18], [345, 258, 45, 14]].forEach(([cx, cy, rx, ry], i) => { hits += `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="transparent" data-act="fog" data-id="${i}" style="cursor:pointer"/>`; });
+  { const [wx, wy] = LAYOUT.wall, t = tier(state.buildings.wall?.level || 1), sc = 0.9 + 0.05 * t, ww = 18 * sc;
+    for (let i = -1; i <= 1; i++) hits += `<rect x="${wx + i * ww * 0.9 - 3}" y="${wy + i * ww * 0.45 - 16}" width="${ww * 0.45 + 6}" height="20" fill="transparent" data-act="gate" data-id="${i + 1}" style="cursor:pointer"/>`; }
   return s + labels + hits + `</svg>`;
 }
 

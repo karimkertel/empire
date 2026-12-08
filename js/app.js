@@ -18,7 +18,7 @@ let view = { tab: 'home', screen: null, arg: null, tasksTab: 'week', habitDate: 
 let lastBox = null, dirty = false;
 async function saveNow() { dirty = false; const box = await C.encryptJSON(KEY, SALT, S); lastBox = box; await DB.put('box', box); }
 function save() { dirty = true; clearTimeout(saveT); saveT = setTimeout(() => saveNow().catch(e => toast('خطأ في الحفظ: ' + e.message)), 250); }
-function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('on'), 2600); }
+function toast(msg, ms = 2600) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('on'), ms); }
 
 // ———— القفل ————
 function lockNow() { KEY = null; S = null; renderLock(); }
@@ -178,7 +178,7 @@ function homeView() {
   </section>
   <section class="city-wrap ${view.bigCity ? 'big' : ''}">
     <div class="city-head"><b>العصر ${S.era} · ${ERAS[S.era].name}</b><span><button class="chip" data-act="open" data-s="regions">الأقاليم</button><button class="chip" data-act="bigcity">${view.bigCity ? 'تصغير' : 'تكبير'}</button></span></div>
-    ${city(S, BNAME)}
+    ${city(S, BNAME, new Date().getHours(), gateInfo().map(g => g.col))}
   </section>`;
 }
 
@@ -471,6 +471,24 @@ function autoDistribute(n) {
   S.dist[n] = dist;
 }
 
+// البوابات الثلاث في السور، والأرض المغلقة في الضباب
+function gateInfo() {
+  const g = M.gateStats(S);
+  const dev = Math.min(g.sleep, g.read, g.english), wor = g.days ? g.five / g.days : 0;
+  const col = v => v >= 0.8 ? '#16a34a' : v > 0 ? '#d97706' : '#4b5563';
+  return [
+    { name: 'بوابة المال', col: '#4b5563', t: 'بوابة المال: قرار نوع العمل في الأسبوع 9. الأرقام في جدول الأرقام، لا هنا.' },
+    { name: 'بوابة التطور', col: col(dev), t: `بوابة التطور: أضعف عادة ${Math.round(dev * 100)}% من 80%${g.trial ? ' (تجربة حتى 3 جانفي)' : ''}.` },
+    { name: 'بوابة العبادة', col: col(wor), t: `بوابة العبادة: الخمس كاملة في ${g.five} من ${g.days} يوماً.` },
+  ];
+}
+const FOG = [
+  'أرض الشركة الأولى 🔒 تُفتح في العصر 1 بأول دخل حقيقي، لا بالنقاط.',
+  'أرض المكتب 🔒 تُفتح بأول موظف يعمل معك.',
+  'بيت الأسرة 🔒 يُفتح بعلامة ما قبل الزواج.',
+  'أرض المعالم العظيمة 🔒 كل إنجاز كبير في حياتك يصير معلماً هنا.',
+];
+
 // ———— المقر من الداخل: الشعار واللقب والرؤية وقاعة الأوسمة ————
 const RANKS = ['مؤسس', 'بنّاء', 'حارس', 'قائد', 'أمير', 'سيّد'];
 const titleOf = () => `${RANKS[Math.min(RANKS.length - 1, Math.max(0, S.hq - 2))]} ${ERAS[S.era].name}`;
@@ -564,7 +582,7 @@ function restoreFlow() {
 
 // ———— الأحداث ————
 // تراجع: كل نقرة تغيّر البيانات يمكن التراجع عنها خلال 6 ثوانٍ
-const NO_UNDO = new Set(['tab', 'back', 'open', 'bigcity', 'building', 'region', 'startCap', 'capPause', 'capStop', 'capNext', 'capDone', 'chart', 'backup', 'restore', 'lock', 'theme', 'habitDay', 'worshipDay', 'tasksTab', 'taskOpen', 'taskNew', 'importPlan', 'copySum', 'negOpen', 'negClose', 'moment', 'undo']);
+const NO_UNDO = new Set(['tab', 'back', 'open', 'bigcity', 'building', 'region', 'startCap', 'capPause', 'capStop', 'capNext', 'capDone', 'chart', 'backup', 'restore', 'lock', 'theme', 'habitDay', 'worshipDay', 'tasksTab', 'taskOpen', 'taskNew', 'importPlan', 'copySum', 'negOpen', 'negClose', 'moment', 'fog', 'gate', 'undo']);
 let undoT = null;
 function offerUndo(snap) {
   let u = $('#undo'); if (!u) { u = document.createElement('div'); u.id = 'undo'; document.body.appendChild(u); }
@@ -593,6 +611,8 @@ async function onClick(e) {
     case 'pickDecor': { S.boxes = S.boxes || []; S.decor = S.decor || []; S.boxes.push(+el.dataset.w); if (id) S.decor.push({ id, week: +el.dataset.w }); save(); view.screen = null; view.tab = 'home';
       if (id) { toast('أُضيفت ' + (DECOR.find(x => x[0] === id) || [, ''])[1] + ' إلى مدينتك'); celebrate(true); } break; }
     case 'saveVision': S.vision = $('#vision').value.trim(); save(); toast('حُفظت رؤيتك'); break;
+    case 'fog': toast(FOG[+id], 5000); return;
+    case 'gate': toast(gateInfo()[+id].t, 5000); return;
     case 'plus': M.logCapsule(S, id, 1, 'plus'); save(); { const bb = S.tasks.find(t => t.id === id)?.building; toast(`+1 ${BYID[bb]?.res || ''} ← ${BNAME[bb] || ''}`); }; break;
     case 'capPause': { const tm = S.timer; if (tm.pausedAt) { tm.pausedTotal += Date.now() - tm.pausedAt; tm.pausedAt = null; } else tm.pausedAt = Date.now(); save(); break; }
     case 'capStop': S.timer.pausedAt = S.timer.pausedAt || Date.now(); S.timer.phase = 'ask'; save(); break;
