@@ -23,7 +23,7 @@ export function newState(tasks = []) {
     tasks: planTasks(tasks),
     caps: [], dist: {}, habits: {}, neg: { name: 'العادة السلبية', triggers: [], events: [] },
     worship: {}, buildings, hq: 2, era: 0, dayModes: {}, weekModes: {}, skills: {},
-    timer: null, lastBackup: null, backupWeeks: [], copiedWeeks: [],
+    timer: null, lastBackup: null, backupWeeks: [], copiedWeeks: [], dayOrder: {},
   };
 }
 export function migrate(s) { // حماية بسيطة لحقول ناقصة
@@ -144,3 +144,26 @@ export function hifzPace(s, d = todayISO()) {
   return { week: ayat, total };
 }
 export const surahName = n => (SURAHS.find(x => x[0] === +n) || [0, '؟'])[1];
+
+// قائمة اليوم: من التوزيع إن وُجد، وإلا بترتيب الخطة حتى تمتلئ الحصة
+export function dayList(s, d = todayISO()) {
+  const w = weekOf(d), plan = Math.round(dayPlan(s, d));
+  const doneOf = id => sumCaps(s.caps.filter(c => c.date === d && c.taskId === id));
+  const byId = Object.fromEntries(s.tasks.map(t => [t.id, t]));
+  let items = [];
+  const dist = w && s.dist[w.n];
+  if (dist && Object.keys(dist).length) items = (dist[d] || []).filter(x => byId[x.taskId]).map(x => ({ task: byId[x.taskId], planned: x.caps }));
+  else if (plan) {
+    let left = plan;
+    for (const t of liveTasks(s).filter(t => t.week >= (w || currentWeek(d)).n && t.done < t.planned).sort((a, b) => a.week - b.week || a.order - b.order)) {
+      if (left <= 0) break;
+      const rem = Math.ceil(t.planned - t.done + doneOf(t.id)); const take = Math.min(left, rem);
+      if (take > 0) { items.push({ task: t, planned: take }); left -= take; }
+    }
+  }
+  for (const c of s.caps.filter(c => c.date === d)) if (c.taskId && byId[c.taskId] && !items.some(i => i.task.id === c.taskId)) items.push({ task: byId[c.taskId], planned: 0 });
+  items.forEach(i => { i.done = doneOf(i.task.id); });
+  const ord = (s.dayOrder || {})[d];
+  if (ord) items.sort((a, b) => (ord.indexOf(a.task.id) + 1 || 999) - (ord.indexOf(b.task.id) + 1 || 999));
+  return { plan, items };
+}

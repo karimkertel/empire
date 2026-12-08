@@ -102,6 +102,7 @@ function render() {
   else if (scr === 'regions') body = regionsView();
   else if (scr === 'saturday') body = saturdayView();
   else if (scr === 'settings') body = settingsView();
+  else if (scr === 'day') body = dayView();
   else if (scr === 'task') body = taskEditView(view.arg);
   else body = ({ home: homeView, tasks: tasksView, skills: skillsView, stats: statsView, habits: habitsView, worship: worshipView })[view.tab]();
   const top = scr ? `<header class="top"><button class="back" data-act="back">→ رجوع</button><span></span></header>` :
@@ -148,7 +149,7 @@ function homeView() {
   <section class="card task-card">
     ${t ? `<small class="muted">المهمة التالية · الأسبوع ${t.week} · ${BNAME[t.building]}</small>
     <h2>${esc(t.name)}</h2><small class="muted">${M.fmt(t.done)} من ${t.planned} كبسولات</small>` : (S.tasks.length ? '<h2>كل مهام الخطة منجزة 🎉</h2>' : '<h2>لم تُضف الخطة بعد</h2><button class="btn primary wide" data-act="importPlan">اختر ملف الخطة</button>')}
-    ${plan ? `<div class="quota">${quota}</div><small class="muted">حصة اليوم: ${M.fmt(done)} من ${plan}</small>` : `<small class="muted">${M.weekOf(d) ? 'لا حصة اليوم' : 'خارج أيام الأسابيع'} · المنجز اليوم ${M.fmt(done)}</small>`}
+    ${plan ? `<div class="quota">${quota}</div><small class="muted">حصة اليوم: ${M.fmt(done)} من ${plan}</small> <button class="chip" data-act="open" data-s="day">📅 يومي</button>` : `<small class="muted">${M.weekOf(d) ? 'لا حصة اليوم' : 'خارج أيام الأسابيع'} · المنجز اليوم ${M.fmt(done)}</small>`}
     <div class="row gap">${t ? `<button class="btn primary grow" data-act="startCap" data-id="${t.id}">▶ ابدأ كبسولة</button><button class="btn plus" data-act="plus" data-id="${t.id}" aria-label="أضف كبسولة"><bdi dir="ltr">+1</bdi></button>` : ''}</div>
   </section>
   <section class="city-wrap ${view.bigCity ? 'big' : ''}">
@@ -298,13 +299,35 @@ function statsView() {
     <div class="kpi"><div><b>${M.fmt(wd)} من ${wt}</b><small>الأسبوع</small></div><div><b>${M.fmt(md)} من ${mt}</b><small>${m.name}</small></div><div><b>${M.fmt(all)} من ${allT}</b><small>المرحلة</small></div></div>
     <small class="muted">الاحتياط: بقي ${M.fmt(M.reserveLeft(S))} من ${RESERVE_START} · المرحّل: ${S.tasks.filter(t => t.carried && !t.deleted).length} مهمة${ml ? ` · تأخر الشهر ${Math.round(ml.late * 100)}%` : ''}</small>${weeksChart}</section>
   <section class="card"><b>بوابة التطور</b> <small class="muted">${g.trial ? '· تجربة، تُحسب من 3 جانفي' : '· من 3 جانفي'}</small>
-    ${bar('النوم', g.sleep)}${bar('القراءة', g.read)}${bar('الإنجليزية', g.english)}
+    <div class="rings">${ring('النوم', g.sleep)}${ring('القراءة', g.read)}${ring('الإنجليزية', g.english)}</div>
     <div class="row between mt"><span>أسابيع الرياضة</span><span>${g.sportOk} من ${g.sportWeeks} <small class="muted">· الهدف 80% من الأسابيع</small></span></div></section>
+  <section class="card"><b>تقويم العادات</b> <small class="muted">· آخر 5 أسابيع</small>${heat(d)}</section>
   <section class="card"><b>بوابة العبادة</b>
     <div class="row between mt"><span>الخمس كاملة</span><span>${g.five} من ${g.days} يوماً</span></div>
     <div class="row between mt"><span>أول الوقت</span><span class="muted">${M.parse(d).getDay() === 6 && g.firstPct !== null ? Math.round(g.firstPct * 100) + '%' : 'يُراجع يوم السبت'}</span></div>
     <div class="row between mt"><span>وتيرة الحفظ</span><span>${hz.week} آية في 7 أيام</span></div></section>
   <section class="card"><b>بوابة المال</b><div class="row between mt"><span>قرار نوع العمل</span><span class="muted">الأسبوع 9</span></div><small class="muted">الأرقام في جدول الأرقام، هنا الحالة فقط.</small></section>`;
+}
+
+// حلقة نسبة مع علامة الهدف 80%
+function ring(name, v) {
+  const R = 30, C = 2 * Math.PI * R, ok = v >= 0.8, a = -Math.PI / 2 + 0.8 * 2 * Math.PI;
+  return `<div class="ring"><svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="${R}" fill="none" stroke="#e5e7eb" stroke-width="8"/>
+    <circle cx="40" cy="40" r="${R}" fill="none" stroke="${ok ? '#16a34a' : '#d4a72c'}" stroke-width="8" stroke-linecap="round" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - Math.min(1, v))).toFixed(1)}" transform="rotate(-90 40 40)"/>
+    <line x1="${(40 + 24 * Math.cos(a)).toFixed(1)}" y1="${(40 + 24 * Math.sin(a)).toFixed(1)}" x2="${(40 + 36 * Math.cos(a)).toFixed(1)}" y2="${(40 + 36 * Math.sin(a)).toFixed(1)}" stroke="#14213d" stroke-width="2"/>
+    <text x="40" y="45" text-anchor="middle" font-size="16" font-weight="700" fill="#14213d">${Math.round(v * 100)}%</text></svg><small>${name}</small></div>`;
+}
+// تقويم: كل يوم مربع، لونه بعدد العادات المنجزة (النوم، القراءة، الإنجليزية، الرياضة)
+function heat(d) {
+  const end = M.parse(d), dow = (end.getDay() + 1) % 7; // السبت أول الأسبوع
+  const first = M.addDays(d, -(28 + dow));
+  const names = ['س', 'ح', 'ن', 'ث', 'ر', 'خ', 'ج'];
+  let cells = '';
+  for (let i = 0; i < 35; i++) {
+    const x = M.addDays(first, i), h = S.habits[x] || {}, n = ['sleep', 'read', 'english', 'sport'].filter(k => h[k]).length;
+    cells += x > d ? '<i class="fut"></i>' : `<i class="l${n}" title="${M.shortDate(x)}: ${n} من 4"></i>`;
+  }
+  return `<div class="heat">${names.map(n => `<b>${n}</b>`).join('')}${cells}</div><div class="legend heat-lg">أقل <i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i> أكثر</div>`;
 }
 
 // ———— العادات ————
@@ -411,6 +434,23 @@ function autoDistribute(n) {
   S.dist[n] = dist;
 }
 
+// ———— يومي ————
+function dayView() {
+  const d = M.todayISO(), { plan, items } = M.dayList(S, d), done = M.sumCaps(M.capsIn(S, d, d));
+  const rows = items.map((it, i) => {
+    const n = Math.max(it.planned, Math.ceil(it.done));
+    const slots = Array.from({ length: n }, (_, k) => `<i class="${k + 1 <= it.done ? 'd' : k + 0.5 <= it.done ? 'h' : ''}"></i>`).join('');
+    const full = it.planned && it.done >= it.planned;
+    return `<li class="day-row ${full ? 'full' : ''}"><div class="day-ord"><button class="icon sm" data-act="dayMove" data-id="${it.task.id}" data-k="-1" ${i ? '' : 'disabled'} aria-label="أعلى">▲</button><button class="icon sm" data-act="dayMove" data-id="${it.task.id}" data-k="1" ${i < items.length - 1 ? '' : 'disabled'} aria-label="أسفل">▼</button></div>
+      <div class="grow"><b>${esc(it.task.name)}</b><small class="muted">${BNAME[it.task.building] || ''} · ${M.fmt(it.done)} من ${it.planned || '—'} اليوم</small><div class="quota">${slots}</div></div>
+      ${full ? '<span class="ok">✓</span>' : `<button class="btn primary" data-act="startCap" data-id="${it.task.id}">▶</button>`}</li>`;
+  }).join('');
+  const log = M.capsIn(S, d, d).slice().reverse().map(c => `<li><bdi>${new Date(c.ts).toTimeString().slice(0, 5)}</bdi> · ${esc(S.tasks.find(t => t.id === c.taskId)?.name || '—')} · <b>${M.fmt(c.value)}</b></li>`).join('');
+  return `<section class="card"><b>يومي · ${M.longDate(d)}</b><div class="bar-p"><i style="width:${plan ? Math.min(100, done / plan * 100) : 0}%"></i></div><small class="muted">${M.fmt(done)} من ${plan} كبسولات اليوم</small></section>
+  <section class="card"><b>كبسولات اليوم بالترتيب</b>${items.length ? `<ol class="day-list">${rows}</ol>` : '<p class="muted">لا حصة اليوم. استرح، أو ابدأ من شاشة المهام.</p>'}</section>
+  <section class="card"><b>سجل اليوم</b>${log ? `<ul class="day-log">${log}</ul>` : '<p class="muted">لا كبسولات بعد.</p>'}</section>`;
+}
+
 // ———— الإعدادات ————
 function settingsView() {
   const w = M.currentWeek(), d = M.todayISO();
@@ -465,6 +505,8 @@ async function onClick(e) {
     case 'building': view.screen = 'building'; view.arg = id; if (id === 'mosque') { view.screen = null; view.tab = 'worship'; } break;
     case 'region': { const i = +id; const inf = $('#regionInfo'); if (inf) inf.textContent = `العصر ${i}: ${ERAS[i].name} (${ERAS[i].phase}) · ${i <= S.era ? 'مفتوح' : 'يُفتح بالانتقال إلى ' + ERAS[i].phase}`; return; }
     case 'startCap': startCapsule(id); return;
+    case 'dayMove': { const d = M.todayISO(), ids = M.dayList(S, d).items.map(i => i.task.id), i = ids.indexOf(id), j = i + +el.dataset.k;
+      if (i < 0 || j < 0 || j >= ids.length) return; [ids[i], ids[j]] = [ids[j], ids[i]]; S.dayOrder = S.dayOrder || {}; S.dayOrder[d] = ids; save(); break; }
     case 'plus': M.logCapsule(S, id, 1, 'plus'); save(); { const bb = S.tasks.find(t => t.id === id)?.building; toast(`+1 ${BYID[bb]?.res || ''} ← ${BNAME[bb] || ''}`); }; break;
     case 'capPause': { const tm = S.timer; if (tm.pausedAt) { tm.pausedTotal += Date.now() - tm.pausedAt; tm.pausedAt = null; } else tm.pausedAt = Date.now(); save(); break; }
     case 'capStop': S.timer.pausedAt = S.timer.pausedAt || Date.now(); S.timer.phase = 'ask'; save(); break;

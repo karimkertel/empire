@@ -114,3 +114,18 @@ pre{white-space:pre-wrap;font:14px/1.7 var(--font);background:#f8fafc;border:1px
 .spark circle{fill:#facc15;animation:spark 1.6s ease-in-out infinite}.spark circle:nth-child(2n){animation-delay:.8s}
 @keyframes spark{50%{opacity:.15;transform:scale(.4)}}.spark circle{transform-box:fill-box;transform-origin:center}
 #ring{transition:stroke-dashoffset 1s linear}
+.bar-p{height:10px;background:#e5e7eb;border-radius:6px;overflow:hidden;margin:8px 0 4px}.bar-p i{display:block;height:100%;background:linear-gradient(270deg,#d4a72c,#16a34a);border-radius:6px;transition:width .4s;margin-inline-start:0}
+.day-list{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.day-row{display:flex;align-items:center;gap:10px;padding:10px;border:1px solid var(--line);border-radius:12px;background:#fff}
+.day-row.full{background:#f0fdf4;border-color:#bbf7d0}.day-row b{display:block;font-size:15px;line-height:1.4}.day-row small{display:block}
+.day-ord{display:flex;flex-direction:column;gap:2px}.icon.sm{background:#f1f5f9;border:1px solid var(--line);border-radius:8px;color:var(--ink);min-width:40px;min-height:30px;font-size:12px}
+.day-row .ok{font-size:22px;color:#16a34a;min-width:46px;text-align:center}
+.quota i.h{background:linear-gradient(270deg,var(--green) 50%,#dbe3ef 50%)}
+.day-row .quota{display:flex;gap:4px;margin-top:6px;max-width:220px}
+.day-log{list-style:none;padding:0;margin:6px 0 0}.day-log li{padding:6px 0;border-bottom:1px dashed var(--line);font-size:14px}
+.rings{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px;text-align:center}.ring svg{width:100%;max-width:92px}.ring small{display:block;color:var(--muted)}
+.ring circle+circle{transition:stroke-dashoffset .8s ease-out}
+.heat{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:10px}.heat b{font-size:12px;text-align:center;color:var(--muted);font-weight:400}
+.heat i,.heat-lg i{display:block;aspect-ratio:1;border-radius:5px;background:#eef2f6}
+.heat i.l1,.heat-lg i.l1{background:#bbf7d0}.heat i.l2,.heat-lg i.l2{background:#4ade80}.heat i.l3,.heat-lg i.l3{background:#16a34a}.heat i.l4,.heat-lg i.l4{background:#14532d}.heat i.fut{background:transparent;border:1px dashed #e5e7eb}
+.heat-lg{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--muted);margin-top:6px}.heat-lg i{width:14px}
