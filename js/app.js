@@ -613,13 +613,13 @@ async function onClick(e) {
     case 'saveVision': S.vision = $('#vision').value.trim(); save(); toast('حُفظت رؤيتك'); break;
     case 'fog': toast(FOG[+id], 5000); return;
     case 'gate': toast(gateInfo()[+id].t, 5000); return;
-    case 'plus': M.logCapsule(S, id, 1, 'plus'); save(); { const bb = S.tasks.find(t => t.id === id)?.building; toast(`+1 ${BYID[bb]?.res || ''} ← ${BNAME[bb] || ''}`); }; break;
+    case 'plus': { const bon = M.logCapsule(S, id, 1, 'plus'); save(); const bb = S.tasks.find(t => t.id === id)?.building; toast(`+${bon ? 2 : 1} ${BYID[bb]?.res || ''} ← ${BNAME[bb] || ''}${bon ? ' · ×2 بعد الحصة 🔥' : ''}`); break; }
     case 'capPause': { const tm = S.timer; if (tm.pausedAt) { tm.pausedTotal += Date.now() - tm.pausedAt; tm.pausedAt = null; } else tm.pausedAt = Date.now(); save(); break; }
     case 'capStop': S.timer.pausedAt = S.timer.pausedAt || Date.now(); S.timer.phase = 'ask'; save(); break;
     case 'capEnd': { const v = +el.dataset.v, rsv = $('#fromReserve')?.checked; const t = S.tasks.find(x => x.id === S.timer.taskId);
-      if (v > 0) M.logCapsule(S, S.timer.taskId, v, 'timer', rsv);
+      const bon = v > 0 ? M.logCapsule(S, S.timer.taskId, v, 'timer', rsv) : false;
       S.timer = { taskId: S.timer.taskId, start: Date.now(), pausedTotal: 0, pausedAt: null, phase: 'break' }; save();
-      if (v > 0 && t) { toast(`+${v} ${BYID[t.building].res} ← ${BNAME[t.building]}`); celebrate(); } break; }
+      if (v > 0 && t) { toast(`+${bon ? v * 2 : v} ${BYID[t.building].res} ← ${BNAME[t.building]}${bon ? ' · ×2 بعد الحصة 🔥' : ''}`); celebrate(bon); } break; }
     case 'capNext': { const n = M.nextTask(S); S.timer = null; if (n) { startCapsule(n.id); return; } view.screen = null; save(); break; }
     case 'capDone': S.timer = null; view.screen = null; save(); break;
     case 'tasksTab': view.tasksTab = id; break;

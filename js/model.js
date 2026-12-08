@@ -90,9 +90,13 @@ export function addResource(s, bid, v) {
 export function logCapsule(s, taskId, value, src, reserve = false) {
   const t = s.tasks.find(x => x.id === taskId);
   const d = todayISO();
-  s.caps.push({ id: 'c' + Date.now(), ts: new Date().toISOString(), date: d, taskId, value, src, reserve, building: t?.building || null, skill: t?.skill || null });
+  // بعد إكمال حصة اليوم: المورد مضاعف، لكبسولتين في اليوم على الأكثر، ولا مضاعفة بعد 10 مساءً (النوم لا يُمسّ)
+  const today = s.caps.filter(c => c.date === d), plan = Math.round(dayPlan(s, d));
+  const bonus = plan > 0 && sumCaps(today) >= plan && today.filter(c => c.bonus).length < 2 && new Date().getHours() < 22 && value > 0;
+  s.caps.push({ id: 'c' + Date.now(), ts: new Date().toISOString(), date: d, taskId, value, src, reserve, building: t?.building || null, skill: t?.skill || null, bonus });
   if (t) t.done = Math.round((t.done + value) * 10) / 10;
-  if (t) addResource(s, t.building, value);
+  if (t) addResource(s, t.building, bonus ? value * 2 : value);
+  return bonus;
 }
 export function upgradeInfo(s, bid) {
   const b = s.buildings[bid]; const next = b.level + 1; const cost = costFor(next);
