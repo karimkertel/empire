@@ -23,7 +23,7 @@ export function newState(tasks = []) {
     tasks: planTasks(tasks),
     caps: [], dist: {}, habits: {}, neg: { name: 'العادة السلبية', triggers: [], events: [] },
     worship: {}, buildings, hq: 2, era: 0, dayModes: {}, weekModes: {}, skills: {},
-    timer: null, lastBackup: null, backupWeeks: [], copiedWeeks: [], dayOrder: {}, seenBadges: null, moments: {},
+    timer: null, lastBackup: null, backupWeeks: [], copiedWeeks: [], dayOrder: {}, seenBadges: null, moments: {}, decor: [], boxes: [],
   };
 }
 export function migrate(s) { // حماية بسيطة لحقول ناقصة
@@ -251,4 +251,13 @@ export function moment(s, d = todayISO()) {
     return { key: 'fresh-' + d, kind: 'fresh', week: w, month: m || null, ramadan: w.ramadan && !(pw && pw.ramadan), last };
   }
   return null;
+}
+
+// صندوق الأسبوع: كل أسبوع مكتمل (المنجز ≥ الهدف) يفتح صندوقاً، تختار منه زينة واحدة من 3، بلا حظ
+export function boxesReady(s, d = todayISO()) {
+  return WEEKS.filter(w => w.end < d && !(s.boxes || []).includes(w.n) && sumCaps(capsIn(s, w.start, w.end)) >= weekTarget(s, w)).map(w => w.n);
+}
+export function boxChoices(s, all) {
+  const owned = (s.decor || []).map(x => x.id);
+  return all.filter(([id]) => !owned.includes(id)).slice(0, 3);
 }

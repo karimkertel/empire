@@ -170,3 +170,12 @@ body.dark #toast{background:#0b1222;border:1px solid #3b4d75}
 .moment{border:2px solid #86efac;background:linear-gradient(160deg,var(--card),#f0fdf4)}.moment p{margin:6px 0}
 .moment.fresh{border-color:#fcd34d;background:linear-gradient(160deg,var(--card),#fffbeb)}
 body.dark .moment{background:var(--card)}
+.banner.gift{background:linear-gradient(90deg,#fef3c7,#fde68a);color:#78350f;font-weight:700;cursor:pointer;animation:giftPulse 2s ease-in-out infinite}
+@keyframes giftPulse{50%{box-shadow:0 0 0 4px #fde68a88}}
+body.dark .banner.gift{background:linear-gradient(90deg,#3a2f12,#5a4512);color:#fde68a}
+.gift-big{font-size:56px;animation:pop .6s cubic-bezier(.3,1.6,.5,1) both}
+.decor-pick{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.decor-opt{border:2px solid var(--line);border-radius:14px;background:var(--soft);padding:8px 4px;font:inherit;color:var(--ink);cursor:pointer}
+.decor-opt:active{border-color:#f59e0b}.decor-svg{width:100%;height:70px}.decor-opt b{display:block;font-size:14px}
+.jet{animation:breathe 1.2s ease-in-out infinite}.lamp{filter:drop-shadow(0 0 2px #fbbf24)}
+#toast{bottom:calc(150px + env(safe-area-inset-bottom))}

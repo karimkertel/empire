@@ -126,6 +126,29 @@ export function building(id, level, x, y) {
   return `<g class="bld" data-b="${id}">${g}</g>`;
 }
 
+// زينة المدينة من صندوق الأسبوع
+export const DECOR = [
+  ['fountain', 'نافورة'], ['garden', 'حديقة ورد'], ['lanterns', 'فوانيس'], ['palms', 'نخلتان'],
+  ['statue', 'تمثال الفارس'], ['market', 'كشك سوق'], ['well', 'بئر'], ['banners', 'رايات'], ['pond', 'بركة'], ['bench', 'مقعد وظلّة'],
+];
+const DSLOTS = [[150, 120], [212, 120], [146, 176], [216, 176], [60, 92], [300, 92], [34, 176], [326, 150], [84, 238], [276, 236]];
+export function decor(id, x, y) {
+  switch (id) {
+    case 'fountain': return `<ellipse cx="${x}" cy="${y}" rx="11" ry="5.5" fill="#94a3b8"/><ellipse cx="${x}" cy="${y - 1}" rx="9" ry="4.2" fill="#7dd3fc"/><rect x="${x - 1.2}" y="${y - 10}" width="2.4" height="9" fill="#cbd5e1"/><path class="jet" d="M${x},${y - 10} q-5,-6 -7,3 M${x},${y - 10} q5,-6 7,3" stroke="#38bdf8" fill="none" stroke-width="1.2"/>`;
+    case 'garden': return `<ellipse cx="${x}" cy="${y}" rx="11" ry="5" fill="#65a30d"/>` + [[-5, -1, '#f43f5e'], [0, -3, '#facc15'], [5, -1, '#ec4899'], [-2, 1, '#fb923c'], [3, 1, '#f43f5e']].map(([dx, dy, c]) => `<circle cx="${x + dx}" cy="${y + dy}" r="1.8" fill="${c}"/>`).join('');
+    case 'lanterns': return [-7, 7].map(dx => `<rect x="${x + dx - 0.7}" y="${y - 14}" width="1.4" height="14" fill="#374151"/><rect class="lamp" x="${x + dx - 2.5}" y="${y - 18}" width="5" height="5" rx="1" fill="#fbbf24"/>`).join('');
+    case 'palms': return [[-6, 0], [6, 2]].map(([dx, dy]) => `<path d="M${x + dx},${y + dy} q1,-8 0,-15" stroke="#92400e" stroke-width="2" fill="none"/><path d="M${x + dx},${y + dy - 15} q-7,-2 -9,3 M${x + dx},${y + dy - 15} q7,-2 9,3 M${x + dx},${y + dy - 15} q-3,-6 -8,-6 M${x + dx},${y + dy - 15} q3,-6 8,-6" stroke="#16a34a" stroke-width="2.2" fill="none"/>`).join('');
+    case 'statue': return `<rect x="${x - 5}" y="${y - 4}" width="10" height="5" fill="#a8a29e"/><path d="M${x - 4},${y - 4} l2,-7 h5 l1,7 z" fill="#78716c"/><circle cx="${x + 1}" cy="${y - 14}" r="2.2" fill="#78716c"/><path d="M${x + 3},${y - 13} l5,-6" stroke="#78716c" stroke-width="1.2"/>`;
+    case 'market': return `<rect x="${x - 8}" y="${y - 7}" width="16" height="8" fill="#d6b47a"/><path d="M${x - 10},${y - 7} h20 l-2,-5 h-16 z" fill="#dc2626"/><path d="M${x - 6},${y - 12} v5 M${x - 1},${y - 12} v5 M${x + 4},${y - 12} v5" stroke="#fff" stroke-width="1.5"/><circle cx="${x - 3}" cy="${y - 4}" r="1.5" fill="#f97316"/><circle cx="${x + 2}" cy="${y - 4}" r="1.5" fill="#84cc16"/>`;
+    case 'well': return `<ellipse cx="${x}" cy="${y - 4}" rx="6" ry="3" fill="#1e3a5f"/><path d="M${x - 6},${y - 4} v4 a6,3 0 0 0 12,0 v-4" fill="#a8a29e"/><path d="M${x - 6},${y - 4} v-9 M${x + 6},${y - 4} v-9 M${x - 8},${y - 13} h16" stroke="#7c4a1e" stroke-width="1.6"/>`;
+    case 'banners': return [-8, 0, 8].map((dx, i) => `<rect x="${x + dx - 0.6}" y="${y - 18}" width="1.2" height="18" fill="#374151"/><path class="flag" d="M${x + dx + 0.6},${y - 18} h6 l-2,3 l2,3 h-6 z" fill="${['#b91c1c', '#d4a72c', '#1d4ed8'][i]}"/>`).join('');
+    case 'pond': return `<ellipse cx="${x}" cy="${y}" rx="13" ry="6" fill="#38bdf8" opacity=".85"/><ellipse cx="${x - 3}" cy="${y - 1}" rx="3" ry="1.3" fill="#fff" opacity=".6"/><circle cx="${x + 6}" cy="${y + 1}" r="1.8" fill="#16a34a"/>`;
+    case 'bench': return `<path d="M${x - 9},${y - 16} h18 l-3,-4 h-12 z" fill="#0f766e"/><path d="M${x - 7},${y - 16} v12 M${x + 7},${y - 16} v12" stroke="#374151" stroke-width="1"/><rect x="${x - 6}" y="${y - 5}" width="12" height="2.2" fill="#92400e"/>`;
+  }
+  return '';
+}
+export function decorPreview(id) { return `<svg viewBox="-20 -26 40 34" class="decor-svg">${decor(id, 0, 2)}</svg>`; }
+
 export const LAYOUT = {
   library: [180, 36], workshop: [110, 82], school: [250, 82], sales: [82, 140],
   hq: [180, 148], training: [278, 140], treasury: [118, 198], mosque: [180, 222], wall: [244, 198], embassy: [318, 222],
@@ -172,6 +195,7 @@ export function city(state, names, hour = new Date().getHours()) {
     labels += `<text x="${x}" y="${y + (LABEL_DY[id] || 20)}" text-anchor="middle" class="lbl">${lab}</text>`;
     hits += `<rect x="${x - 30}" y="${y - 50}" width="60" height="${(LABEL_DY[id] || 20) + 54}" fill="transparent" data-act="building" data-id="${id}" style="cursor:pointer"/>`;
   }
+  (state.decor || []).forEach((dc, i) => { const sl = DSLOTS[i % DSLOTS.length]; s += decor(dc.id, sl[0], sl[1]); });
   const walkers = Math.min(8, 2 + (state.hq || 2) - 2 + Math.floor((state.caps || []).length / 25));
   s += people(walkers);
   if (sky.o) {

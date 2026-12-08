@@ -2,7 +2,7 @@ import * as C from './crypto.js';
 import * as DB from './store.js';
 import * as M from './model.js';
 import { WEEKS, BUILDINGS, SKILLS, SKILL_STEP, HABITS, DEFAULT_TRIGGERS, habitTargets, PRAYERS, worshipItems, SURAHS, JUZ_AMMA_AYAT, ERAS, costFor, RESERVE_START, TOTAL, GATE_START } from './plan.js';
-import { city, construction, riseY, regions, building as buildingSVGRaw } from './draw.js';
+import { city, construction, riseY, regions, DECOR, decorPreview, building as buildingSVGRaw } from './draw.js';
 
 const LOCK_MS = 15 * 60 * 1000, FOCUS = 25 * 60, BREAK = 5 * 60;
 const $ = s => document.querySelector(s);
@@ -103,6 +103,7 @@ function render() {
   else if (scr === 'saturday') body = saturdayView();
   else if (scr === 'settings') body = settingsView();
   else if (scr === 'day') body = dayView();
+  else if (scr === 'box') body = boxView();
   else if (scr === 'task') body = taskEditView(view.arg);
   else body = ({ home: homeView, tasks: tasksView, skills: skillsView, stats: statsView, habits: habitsView, worship: worshipView })[view.tab]();
   const top = scr ? `<header class="top"><button class="back" data-act="back">→ رجوع</button><span></span></header>` :
@@ -165,8 +166,9 @@ function homeView() {
   const plan = Math.round(M.dayPlan(S, d)), done = M.sumCaps(M.capsIn(S, d, d));
   const quota = plan ? Array.from({ length: Math.max(plan, Math.ceil(done)) }, (_, i) => `<i class="${i < done ? 'd' : ''}"></i>`).join('') : '';
   const tip = S.tasks.length ? M.tipOfDay(S, d, BNAME) : null;
+  const box = M.boxesReady(S, d)[0];
   const mo = S.tasks.length ? M.moment(S, d) : null;
-  return `${mo ? momentCard(mo) : ''}${banners()}${tip ? `<div class="tip" ${tip.act ? `data-act="${tip.act}" data-id="${tip.id}"` : ''}><span>💡</span><span>${esc(tip.t)}</span></div>` : ''}
+  return `${mo ? momentCard(mo) : ''}${box ? `<div class="banner gift" data-act="open" data-s="box">🎁 صندوق الأسبوع ${box} جاهز: اختر زينة لمدينتك</div>` : ''}${banners()}${tip ? `<div class="tip" ${tip.act ? `data-act="${tip.act}" data-id="${tip.id}"` : ''}><span>💡</span><span>${esc(tip.t)}</span></div>` : ''}
   <section class="card task-card">
     ${t ? `<small class="muted">المهمة التالية · الأسبوع ${t.week} · ${BNAME[t.building]}</small>
     <h2>${esc(t.name)}</h2><small class="muted">${M.fmt(t.done)} من ${t.planned} كبسولات</small>` : (S.tasks.length ? '<h2>كل مهام الخطة منجزة 🎉</h2>' : '<h2>لم تُضف الخطة بعد</h2><button class="btn primary wide" data-act="importPlan">اختر ملف الخطة</button>')}
@@ -468,6 +470,15 @@ function autoDistribute(n) {
   S.dist[n] = dist;
 }
 
+// ———— صندوق الأسبوع ————
+function boxView() {
+  const n = M.boxesReady(S)[0]; if (!n) { view.screen = null; return homeView(); }
+  const ch = M.boxChoices(S, DECOR);
+  return `<section class="card center"><div class="gift-big">🎁</div><h2>صندوق الأسبوع ${n}</h2><p class="muted">أكملت هدف الأسبوع. اختر زينة واحدة تُضاف إلى مدينتك.</p>
+    ${ch.length ? `<div class="decor-pick">${ch.map(([id, name]) => `<button class="decor-opt" data-act="pickDecor" data-id="${id}" data-w="${n}">${decorPreview(id)}<b>${name}</b></button>`).join('')}</div>`
+      : `<p>اكتملت كل الزينة 👑</p><button class="btn primary" data-act="pickDecor" data-id="" data-w="${n}">حسناً</button>`}</section>`;
+}
+
 // ———— يومي ————
 function dayView() {
   const d = M.todayISO(), { plan, items } = M.dayList(S, d), done = M.sumCaps(M.capsIn(S, d, d));
@@ -554,6 +565,8 @@ async function onClick(e) {
       if (i < 0 || j < 0 || j >= ids.length) return; [ids[i], ids[j]] = [ids[j], ids[i]]; S.dayOrder = S.dayOrder || {}; S.dayOrder[d] = ids; save(); break; }
     case 'theme': S.theme = el.dataset.k; save(); break;
     case 'moment': S.moments = S.moments || {}; S.moments[el.dataset.k] = 1; save(); break;
+    case 'pickDecor': { S.boxes = S.boxes || []; S.decor = S.decor || []; S.boxes.push(+el.dataset.w); if (id) S.decor.push({ id, week: +el.dataset.w }); save(); view.screen = null; view.tab = 'home';
+      if (id) { toast('أُضيفت ' + (DECOR.find(x => x[0] === id) || [, ''])[1] + ' إلى مدينتك'); celebrate(true); } break; }
     case 'plus': M.logCapsule(S, id, 1, 'plus'); save(); { const bb = S.tasks.find(t => t.id === id)?.building; toast(`+1 ${BYID[bb]?.res || ''} ← ${BNAME[bb] || ''}`); }; break;
     case 'capPause': { const tm = S.timer; if (tm.pausedAt) { tm.pausedTotal += Date.now() - tm.pausedAt; tm.pausedAt = null; } else tm.pausedAt = Date.now(); save(); break; }
     case 'capStop': S.timer.pausedAt = S.timer.pausedAt || Date.now(); S.timer.phase = 'ask'; save(); break;
