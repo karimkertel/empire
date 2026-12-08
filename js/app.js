@@ -105,6 +105,7 @@ function render() {
   else if (scr === 'settings') body = settingsView();
   else if (scr === 'day') body = dayView();
   else if (scr === 'box') body = boxView();
+  else if (scr === 'wonders') body = wondersView();
   else if (scr === 'task') body = taskEditView(view.arg);
   else body = ({ home: homeView, tasks: tasksView, skills: skillsView, stats: statsView, habits: habitsView, worship: worshipView })[view.tab]();
   const top = scr ? `<header class="top"><button class="back" data-act="back">→ رجوع</button><span></span></header>` :
@@ -579,6 +580,17 @@ async function shareReport() {
   const a = document.createElement('a'); a.href = reportURL; a.download = file.name; a.click(); toast('نُزّلت الصورة');
 }
 
+// ———— المعالم العظيمة: إنجازات الحياة الكبرى تصير معالم في المدينة ————
+const WONDER_IDEAS = ['أول دخل حقيقي من عملي الخاص', 'أول عميل يدفع', 'إكمال حفظ جزء عمّ', 'ختم المرحلة 0 كاملة', 'صندوق الطوارئ مكتمل', 'الزواج'];
+function wondersView() {
+  const ws = S.wonders || [];
+  return `<section class="card center"><div class="gift-big">🏛</div><h2>المعالم العظيمة</h2><p class="muted">ليست نقاطاً: كل معلم إنجاز حقيقي في حياتك، تسجّله بيدك حين يحدث، فيقوم في المدينة مسلّةً ذهبية لا تزول.</p></section>
+  <section class="card"><b>معالمك</b>${ws.length ? `<ul class="day-log">${ws.map((w, i) => `<li>🏛 <b>${esc(w.name)}</b> · <bdi>${M.longDate(w.date)}</bdi> <button class="chip" data-act="wonderDel" data-i="${i}">حذف</button></li>`).join('')}</ul>` : '<p class="muted">لا معالم بعد. أولها قريب.</p>'}</section>
+  <section class="card form"><b>سجّل معلماً تحقّق</b><div class="chips">${WONDER_IDEAS.filter(n => !ws.some(w => w.name === n)).map(n => `<button class="chip" data-act="wonderPick" data-n="${esc(n)}">${esc(n)}</button>`).join('')}</div>
+    <label>أو اكتب اسمه<input id="wName" maxlength="60" placeholder="مثلاً: أول مقابلة ناجحة"></label><label>تاريخه<input id="wDate" type="date" value="${M.todayISO()}"></label>
+    <button class="btn gold wide" data-act="wonderAdd">ابنِ المعلم 🏛</button><small class="muted">سجّل فقط ما تحقّق فعلاً.</small></section>`;
+}
+
 // ———— صندوق الأسبوع ————
 function boxView() {
   const n = M.boxesReady(S)[0]; if (!n) { view.screen = null; return homeView(); }
@@ -625,7 +637,7 @@ function settingsView() {
   <section class="card form"><b>النسخ والاسترجاع</b><button class="btn green wide" data-act="backup">أنشئ نسخة مشفّرة وشاركها</button>
     <button class="btn wide" data-act="restore">استرجع من نسخة</button><small class="muted">الاسترجاع يستبدل كل البيانات الحالية بالنسخة.</small></section>
   <section class="card form"><b>الأمان</b><button class="btn wide" data-act="lock">اقفل الآن</button><small class="muted">يُقفل وحده بعد 15 دقيقة بلا استعمال.</small></section>
-  <p class="muted small center">الإمبراطورية · الإصدار 1.2 · بياناتك مشفّرة في هذا الجهاز فقط</p>`;
+  <p class="muted small center">الإمبراطورية · الإصدار 1.3 · بياناتك مشفّرة في هذا الجهاز فقط</p>`;
 }
 
 // ———— النسخ والاسترجاع ————
@@ -654,7 +666,7 @@ function restoreFlow() {
 
 // ———— الأحداث ————
 // تراجع: كل نقرة تغيّر البيانات يمكن التراجع عنها خلال 6 ثوانٍ
-const NO_UNDO = new Set(['tab', 'back', 'open', 'bigcity', 'building', 'region', 'startCap', 'capPause', 'capStop', 'capNext', 'capDone', 'chart', 'backup', 'restore', 'lock', 'theme', 'habitDay', 'worshipDay', 'tasksTab', 'taskOpen', 'taskNew', 'importPlan', 'copySum', 'negOpen', 'negClose', 'moment', 'fog', 'gate', 'repMake', 'repShare', 'sound', 'undo']);
+const NO_UNDO = new Set(['tab', 'back', 'open', 'bigcity', 'building', 'region', 'startCap', 'capPause', 'capStop', 'capNext', 'capDone', 'chart', 'backup', 'restore', 'lock', 'theme', 'habitDay', 'worshipDay', 'tasksTab', 'taskOpen', 'taskNew', 'importPlan', 'copySum', 'negOpen', 'negClose', 'moment', 'fog', 'gate', 'repMake', 'repShare', 'sound', 'wonderPick', 'undo']);
 let undoT = null;
 function offerUndo(snap) {
   let u = $('#undo'); if (!u) { u = document.createElement('div'); u.id = 'undo'; document.body.appendChild(u); }
@@ -683,12 +695,16 @@ async function onClick(e) {
     case 'pickDecor': { S.boxes = S.boxes || []; S.decor = S.decor || []; S.boxes.push(+el.dataset.w); if (id) S.decor.push({ id, week: +el.dataset.w }); save(); view.screen = null; view.tab = 'home';
       if (id) { toast('أُضيفت ' + (DECOR.find(x => x[0] === id) || [, ''])[1] + ' إلى مدينتك'); celebrate(true); } break; }
     case 'saveVision': S.vision = $('#vision').value.trim(); save(); toast('حُفظت رؤيتك'); break;
-    case 'fog': toast(FOG[+id], 5000); return;
+    case 'fog': if (+id === 3) { view.screen = 'wonders'; break; } toast(FOG[+id], 5000); return;
     case 'gate': toast(gateInfo()[+id].t, 5000); return;
     case 'repMake': try { el.disabled = true; await makeReport(); } catch (e) { toast('تعذّر تجهيز الصورة'); } break;
     case 'repShare': shareReport(); return;
     case 'sound': S.sound = S.sound === 'rain' ? 'off' : 'rain'; save(); break;
     case 'savePrayer': S.prayer = { city: $('#prCity').value, next: $('#prNext').value ? { city: $('#prNext').value, from: $('#prFrom').value || '2026-12-23' } : null }; save(); toast('حُفظت المدينة'); break;
+    case 'wonderPick': $('#wName').value = el.dataset.n; return;
+    case 'wonderAdd': { const n = $('#wName').value.trim(); if (!n) { toast('اكتب اسم المعلم أو اختر واحداً'); return; }
+      S.wonders = S.wonders || []; S.wonders.push({ name: n, date: $('#wDate').value || M.todayISO() }); save(); toast('قام معلم جديد في مدينتك 🏛'); celebrate(true); break; }
+    case 'wonderDel': if (!confirmInline(el, 'اضغط مرة أخرى للحذف')) return; S.wonders.splice(+el.dataset.i, 1); save(); break;
     case 'plus': { const bon = M.logCapsule(S, id, 1, 'plus'); save(); const bb = S.tasks.find(t => t.id === id)?.building; toast(`+${bon ? 2 : 1} ${BYID[bb]?.res || ''} ← ${BNAME[bb] || ''}${bon ? ' · ×2 بعد الحصة 🔥' : ''}`); break; }
     case 'capPause': { const tm = S.timer; if (tm.pausedAt) { tm.pausedTotal += Date.now() - tm.pausedAt; tm.pausedAt = null; } else tm.pausedAt = Date.now(); save(); break; }
     case 'capStop': S.timer.pausedAt = S.timer.pausedAt || Date.now(); S.timer.phase = 'ask'; save(); break;

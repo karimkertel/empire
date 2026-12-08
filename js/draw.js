@@ -183,7 +183,7 @@ export function city(state, names, hour = new Date().getHours(), gates = []) {
   let s = `<svg viewBox="0 -24 360 284" class="city-svg sky-${sky.k}" role="img" aria-label="المدينة">`;
   s += `<defs><radialGradient id="grass"><stop offset="0" stop-color="#d4e6b5"/><stop offset=".6" stop-color="#bcd09c"/><stop offset="1" stop-color="#9aa39a"/></radialGradient></defs>`;
   s += `<rect y="-24" width="360" height="284" fill="url(#grass)"/>`;
-  for (const [cx, cy, rx, ry] of [[30, 30, 80, 45], [340, 40, 70, 45], [20, 250, 90, 45], [345, 255, 70, 40]]) s += `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="#9ca3af" opacity=".55"/>`;
+  for (const [cx, cy, rx, ry] of [[30, 30, 80, 45], [340, 40, 70, 45], [20, 250, 90, 45], ...((state.wonders || []).length ? [] : [[345, 255, 70, 40]])]) s += `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="#9ca3af" opacity=".55"/>`;
   s += `<text x="52" y="244" text-anchor="middle" font-size="10" fill="#374151" class="fogtxt">🔒 بيت الأسرة</text>`;
   // طرق وقطع أرض
   s += `<g stroke="#e9dfc6" stroke-width="9" stroke-linecap="round" fill="none" opacity=".9"><path d="M110,82 L250,152 M250,82 L110,152 M82,140 L180,190 L278,140 M118,198 L180,228 L244,198 M180,36 L180,148"/></g>`;
@@ -199,6 +199,9 @@ export function city(state, names, hour = new Date().getHours(), gates = []) {
     labels += `<text x="${x}" y="${y + (LABEL_DY[id] || 20)}" text-anchor="middle" class="lbl">${lab}</text>`;
     hits += `<rect x="${x - 30}" y="${y - 50}" width="60" height="${(LABEL_DY[id] || 20) + 54}" fill="transparent" data-act="building" data-id="${id}" style="cursor:pointer"/>`;
   }
+  // المعالم العظيمة: مسلّات ذهبية في أرض المعالم (أسفل اليمين)، يزول الضباب حين يُبنى أولها
+  (state.wonders || []).slice(0, 5).forEach((wd, i) => { const [x, y] = [[300, 252], [322, 244], [344, 254], [312, 262], [338, 266]][i];
+    s += `<g class="wonder"><polygon points="${x - 5},${y} ${x + 5},${y} ${x + 3},${y - 22} ${x},${y - 27} ${x - 3},${y - 22}" fill="#d4a72c" stroke="#92400e" stroke-width=".6"/><rect x="${x - 7}" y="${y}" width="14" height="3" fill="#a8a29e"/></g>`; });
   (state.decor || []).forEach((dc, i) => { const sl = DSLOTS[i % DSLOTS.length]; s += decor(dc.id, sl[0], sl[1]); });
   const walkers = Math.min(8, 2 + (state.hq || 2) - 2 + Math.floor((state.caps || []).length / 25));
   s += people(walkers);
