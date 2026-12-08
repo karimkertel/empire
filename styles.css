@@ -77,3 +77,24 @@ pre{white-space:pre-wrap;font:14px/1.7 var(--font);background:#f8fafc;border:1px
 .link{background:none;border:0;color:#93c5fd;margin-top:18px;min-height:44px;text-decoration:underline}
 #toast{position:fixed;bottom:90px;left:50%;transform:translateX(-50%) translateY(20px);background:#14213d;color:#fff;padding:10px 16px;border-radius:12px;opacity:0;transition:.25s;pointer-events:none;z-index:50;max-width:90vw;text-align:center}
 #toast.on{opacity:1;transform:translateX(-50%)}
+/* ———— المؤثرات (1.1) ———— */
+.main.enter>*{animation:enter .22s ease-out both}
+@keyframes enter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.btn,.chip,.nav button,.pad button,.icon{transition:transform .08s,filter .15s}
+.btn:active,.chip:active,.nav button:active,.pad button:active,.icon:active{transform:scale(.95);filter:brightness(.95)}
+.build-svg{animation:pop .45s cubic-bezier(.3,1.6,.5,1) both}
+@keyframes pop{from{transform:scale(.9);opacity:.4}to{transform:none;opacity:1}}
+.cap .time:not(.paused){animation:breathe 4s ease-in-out infinite}
+@keyframes breathe{50%{opacity:.82}}
+.flag{animation:wave 1.6s ease-in-out infinite;transform-origin:0 50%}
+@keyframes wave{50%{transform:scaleX(.8) skewY(4deg)}}
+.smoke circle{fill:#cbd5e1;opacity:0;animation:smoke 3.2s ease-out infinite}
+.smoke circle+circle{animation-delay:1.6s}
+@keyframes smoke{0%{opacity:.7;transform:translate(0,0) scale(.6)}100%{opacity:0;transform:translate(-6px,-22px) scale(1.8)}}
+.smoke circle,.flag{transform-box:fill-box}
+.confetti{position:fixed;left:50%;top:55%;width:0;height:0;z-index:60;pointer-events:none}
+.confetti i{position:absolute;width:8px;height:12px;border-radius:2px;animation:burst 1.4s cubic-bezier(.2,.7,.3,1) forwards}
+@keyframes burst{0%{transform:translate(0,0) rotate(0);opacity:1}70%{opacity:1}100%{transform:translate(var(--x),calc(var(--y) + 260px)) rotate(var(--r));opacity:0}}
+#toast.on{animation:toastIn .25s ease-out}
+@keyframes toastIn{from{transform:translateX(-50%) translateY(14px) scale(.96)}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}

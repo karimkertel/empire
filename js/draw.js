@@ -53,6 +53,7 @@ export function building(id, level, x, y) {
     case 'workshop':
       g += box(x, y, w, h, tri('#d9c49a')) + door(x, y, w, h, 'L') + windows(x, y, w, h, 'R', t, 2, '#fde68a');
       g += `<rect x="${x + w * 0.3}" y="${y - h - w * 1.3}" width="${5 * s}" height="${w}" fill="#6b7280"/>`;
+      g += `<g class="smoke"><circle cx="${x + w * 0.3 + 2.5 * s}" cy="${y - h - w * 1.3 - 4}" r="${3 * s}"/><circle cx="${x + w * 0.3 + 2.5 * s}" cy="${y - h - w * 1.3 - 4}" r="${3 * s}"/></g>`;
       g += `<circle cx="${x - w * 0.45}" cy="${y - h * 0.45}" r="${5 * s}" fill="none" stroke="#4b5563" stroke-width="${2.5 * s}"/>`;
       if (t >= 2) g += box(x + w * 0.9, y + w * 0.35, w * 0.45, h * 0.55, tri('#cbb385'));
       break;
@@ -101,7 +102,7 @@ export function building(id, level, x, y) {
       const W = 24 + 2 * Math.min(level, 6), H = 20 + 3 * Math.min(level, 6), top = y - H - W * 0.5 - W * 0.45;
       g += shadow(x, y, W) + box(x, y, W, H, tri('#efd387')) + door(x, y, W, H, 'L', '#7c2d12') + windows(x, y, W, H, 'L', 2, 2, '#fff7d6').replace(/^/, '') + windows(x, y, W, H, 'R', 2, 3, '#fff7d6');
       g += roof(x, y, W, H, '#b4372c', 0.45);
-      g += `<rect x="${x - 1}" y="${top - 16}" width="2" height="16" fill="#374151"/><polygon points="${x + 1},${top - 16} ${x + 13},${top - 12} ${x + 1},${top - 8}" fill="#b7791f"/>`;
+      g += `<rect x="${x - 1}" y="${top - 16}" width="2" height="16" fill="#374151"/><polygon class="flag" points="${x + 1},${top - 16} ${x + 13},${top - 12} ${x + 1},${top - 8}" fill="#b7791f"/>`;
       break;
     }
   }

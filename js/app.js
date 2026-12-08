@@ -107,7 +107,27 @@ function render() {
   const top = scr ? `<header class="top"><button class="back" data-act="back">→ رجوع</button><span></span></header>` :
     `<header class="top"><b>${TABS.find(t => t[0] === view.tab)[2]}</b><span><button class="icon" data-act="open" data-s="saturday" aria-label="السبت">🗓</button><button class="icon" data-act="open" data-s="settings" aria-label="الإعدادات">⚙</button></span></header>`;
   const nav = scr === 'capsule' ? '' : `<nav class="nav">${TABS.map(([id, ic, n]) => `<button class="${!scr && view.tab === id ? 'on' : ''}" data-act="tab" data-id="${id}"><b>${ic}</b>${n}</button>`).join('')}</nav>`;
-  $('#app').innerHTML = `<div class="shell">${top}<main class="main">${body}</main>${nav}</div>`;
+  const key = [scr, view.tab, view.arg].join('|'), same = key === lastKey, oldMain = $('.main'), keep = same && oldMain ? oldMain.scrollTop : 0;
+  $('#app').innerHTML = `<div class="shell">${top}<main class="main${same ? '' : ' enter'}">${body}</main>${nav}</div>`;
+  if (keep) $('.main').scrollTop = keep; // لا يقفز إلى الأعلى عند كل نقرة
+  lastKey = key; wake(scr === 'capsule');
+}
+let lastKey = '';
+// إبقاء الشاشة مضاءة أثناء الكبسولة (إن دعمه الهاتف)
+let wakeL = null;
+async function wake(on) {
+  try {
+    if (on && !wakeL && 'wakeLock' in navigator && document.visibilityState === 'visible') { wakeL = await navigator.wakeLock.request('screen'); wakeL.addEventListener('release', () => { wakeL = null; }); }
+    else if (!on && wakeL) { await wakeL.release(); wakeL = null; }
+  } catch { wakeL = null; }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && view.screen === 'capsule' && S) wake(true); });
+// احتفال صغير
+function celebrate(big = false) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const c = document.createElement('div'); c.className = 'confetti'; const cols = ['#d4a72c', '#b4372c', '#2563eb', '#16a34a', '#f59e0b'];
+  for (let i = 0; i < (big ? 36 : 18); i++) { const p = document.createElement('i'); p.style.cssText = `--x:${(Math.random() * 2 - 1) * 160}px;--y:${-120 - Math.random() * 220}px;--r:${Math.random() * 720 - 360}deg;background:${cols[i % 5]};animation-delay:${Math.random() * 120}ms`; c.appendChild(p); }
+  document.body.appendChild(c); setTimeout(() => c.remove(), 1800);
 }
 
 // ———— الشاشة الرئيسية ————
@@ -401,7 +421,7 @@ function settingsView() {
   <section class="card form"><b>النسخ والاسترجاع</b><button class="btn green wide" data-act="backup">أنشئ نسخة مشفّرة وشاركها</button>
     <button class="btn wide" data-act="restore">استرجع من نسخة</button><small class="muted">الاسترجاع يستبدل كل البيانات الحالية بالنسخة.</small></section>
   <section class="card form"><b>الأمان</b><button class="btn wide" data-act="lock">اقفل الآن</button><small class="muted">يُقفل وحده بعد 15 دقيقة بلا استعمال.</small></section>
-  <p class="muted small center">الإمبراطورية · الإصدار 1.0 · بياناتك مشفّرة في هذا الجهاز فقط</p>`;
+  <p class="muted small center">الإمبراطورية · الإصدار 1.1 · بياناتك مشفّرة في هذا الجهاز فقط</p>`;
 }
 
 // ———— النسخ والاسترجاع ————
@@ -448,7 +468,7 @@ async function onClick(e) {
     case 'capEnd': { const v = +el.dataset.v, rsv = $('#fromReserve')?.checked; const t = S.tasks.find(x => x.id === S.timer.taskId);
       if (v > 0) M.logCapsule(S, S.timer.taskId, v, 'timer', rsv);
       S.timer = { taskId: S.timer.taskId, start: Date.now(), pausedTotal: 0, pausedAt: null, phase: 'break' }; save();
-      if (v > 0 && t) toast(`+${v} ${BYID[t.building].res} ← ${BNAME[t.building]}`); break; }
+      if (v > 0 && t) { toast(`+${v} ${BYID[t.building].res} ← ${BNAME[t.building]}`); celebrate(); } break; }
     case 'capNext': { const n = M.nextTask(S); S.timer = null; if (n) { startCapsule(n.id); return; } view.screen = null; save(); break; }
     case 'capDone': S.timer = null; view.screen = null; save(); break;
     case 'tasksTab': view.tasksTab = id; break;
@@ -462,8 +482,8 @@ async function onClick(e) {
     case 'taskDel': if (!confirmInline(el, 'اضغط مرة أخرى للحذف')) return; S.tasks.find(t => t.id === id).deleted = true; save(); view.screen = null; break;
     case 'carry': S.tasks.find(t => t.id === id).carried = true; save(); view.screen = null; toast('رُحّلت إلى المرحلة 1'); break;
     case 'unCarry': e.stopPropagation(); S.tasks.find(t => t.id === id).carried = false; save(); break;
-    case 'upgrade': if (M.upgrade(S, id)) { save(); toast('ارتفع ' + BNAME[id] + ' إلى المستوى ' + S.buildings[id].level + ' 🎉'); } break;
-    case 'upHQ': if (M.upgradeHQ(S)) { save(); toast('ارتفع المقر إلى ' + S.hq + ' 🎉'); } break;
+    case 'upgrade': if (M.upgrade(S, id)) { save(); toast('ارتفع ' + BNAME[id] + ' إلى المستوى ' + S.buildings[id].level + ' 🎉'); celebrate(true); } break;
+    case 'upHQ': if (M.upgradeHQ(S)) { save(); toast('ارتفع المقر إلى ' + S.hq + ' 🎉'); celebrate(true); } break;
     case 'chart': view.showChart = !view.showChart; break;
     case 'habit': { const d = el.dataset.d, hd = M.habitDay(S, d), on = !hd[id]; hd[id] = on;
       const bid = { read: 'library', english: 'school', sport: 'training' }[id]; if (bid) M.addResource(S, bid, on ? 1 : -1); save(); break; }
