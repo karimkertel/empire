@@ -98,3 +98,7 @@ pre{white-space:pre-wrap;font:14px/1.7 var(--font);background:#f8fafc;border:1px
 #toast.on{animation:toastIn .25s ease-out}
 @keyframes toastIn{from{transform:translateX(-50%) translateY(14px) scale(.96)}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.city-svg.sky-night .lbl{fill:#fff;stroke:#0b1736}
+.star{animation:twinkle 2.4s ease-in-out infinite}.star:nth-of-type(2n){animation-delay:1.2s}
+@keyframes twinkle{50%{opacity:.25}}
+.glow{filter:drop-shadow(0 0 2px #fde68a)}
