@@ -179,3 +179,5 @@ body.dark .banner.gift{background:linear-gradient(90deg,#3a2f12,#5a4512);color:#
 .decor-opt:active{border-color:#f59e0b}.decor-svg{width:100%;height:70px}.decor-opt b{display:block;font-size:14px}
 .jet{animation:breathe 1.2s ease-in-out infinite}.lamp{filter:drop-shadow(0 0 2px #fbbf24)}
 #toast{bottom:calc(150px + env(safe-area-inset-bottom))}
+.emblem{width:120px;filter:drop-shadow(0 4px 8px #0003)}.hq-id .title{margin:6px 0 2px;color:var(--gold)}
+textarea{display:block;width:100%;border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit;font-size:16px;background:var(--card);color:var(--ink);resize:vertical}

@@ -279,6 +279,7 @@ function buildingView(id) {
     return `<section class="card center"><svg viewBox="-90 -130 180 180" class="build-svg">${buildingSVGRaw('hq', S.hq, 0, 30)}</svg>
       <h2>المقر · المستوى ${S.hq}</h2><p class="muted">المقر سقف لكل المباني: لا يتجاوز مبنى مستواه. يرتفع حين تبلغ المباني السبعة المفتوحة مستواه.</p>
       ${h.ready ? `<button class="btn gold wide" data-act="upHQ">ارفع المقر إلى ${S.hq + 1} ⬆</button>` : `<button class="btn wide" disabled>بقي: ${h.behind.map(b => BNAME[b]).join('، ')}</button>`}
+      </section>${hqInside()}<section class="card">
       <p class="small muted">العصر ${S.era}: ${ERAS[S.era].name}. العصر التالي يُفتح بقرار الانتقال إلى ${ERAS[S.era + 1]?.phase || '—'} يوم الإتمام، لا بالنقاط.</p></section>`;
   }
   if (id === 'mosque') { view.screen = null; view.tab = 'worship'; return worshipView(); }
@@ -470,6 +471,30 @@ function autoDistribute(n) {
   S.dist[n] = dist;
 }
 
+// ———— المقر من الداخل: الشعار واللقب والرؤية وقاعة الأوسمة ————
+const RANKS = ['مؤسس', 'بنّاء', 'حارس', 'قائد', 'أمير', 'سيّد'];
+const titleOf = () => `${RANKS[Math.min(RANKS.length - 1, Math.max(0, S.hq - 2))]} ${ERAS[S.era].name}`;
+function emblem() {
+  const sym = [
+    '<path d="M-14,10 L0,-12 L14,10 Z" fill="#fde68a"/><path d="M-4,10 L0,2 L4,10 Z" fill="#7c2d12"/>',
+    '<rect x="-10" y="-10" width="20" height="20" fill="#fde68a"/><path d="M-10,-10 v-5 h5 v5 M-2,-10 v-5 h4 v5 M5,-10 v-5 h5 v5" fill="#fde68a"/>',
+    '<path d="M-14,10 V-4 L-7,-12 L0,-4 L7,-12 L14,-4 V10 Z" fill="#fde68a"/>',
+    '<path d="M-14,8 L-10,-10 L-4,0 L0,-14 L4,0 L10,-10 L14,8 Z" fill="#fde68a"/>',
+    '<circle r="12" fill="#fde68a"/><path d="M-12,0 h24 M0,-12 v24 M-8,-8 l16,16 M8,-8 l-16,16" stroke="#7c2d12" stroke-width="1.5"/>',
+  ][S.era] || '';
+  const rings = Math.min(4, S.hq - 1);
+  return `<svg viewBox="-40 -44 80 88" class="emblem"><path d="M0,-40 L34,-28 V4 C34,24 18,36 0,42 C-18,36 -34,24 -34,4 V-28 Z" fill="#14213d" stroke="#d4a72c" stroke-width="3"/>
+    ${Array.from({ length: rings }, (_, i) => `<circle cy="-30" cx="${(i - (rings - 1) / 2) * 9}" r="2.6" fill="#d4a72c"/>`).join('')}<g transform="translate(0,6)">${sym}</g></svg>`;
+}
+function hqInside() {
+  const got = M.badges(S).filter(b => b.ok);
+  return `<section class="card center hq-id">${emblem()}<h2 class="title">${titleOf()}</h2><small class="muted">الشعار يتغيّر مع كل عصر، والنجوم مع مستوى المقر</small></section>
+  <section class="card form"><b>رؤيتي</b><small class="muted" style="display:block">بكلماتك، تراها كلما دخلت المقر. محفوظة مشفّرة عندك.</small>
+    <textarea id="vision" rows="4" placeholder="أين أريد أن أكون بعد عشر سنوات؟">${esc(S.vision || '')}</textarea><button class="btn" data-act="saveVision">احفظ الرؤية</button></section>
+  <section class="card"><b>قاعة الأوسمة</b> <small class="muted">· ${got.length} من ${M.badges(S).length}</small>
+    ${got.length ? `<div class="badges">${got.map(b => `<div class="bdg ok"><span>${b.ic}</span><b>${b.name}</b></div>`).join('')}</div>` : '<p class="muted">أول وسام يأتي مع أول كبسولة.</p>'}</section>`;
+}
+
 // ———— صندوق الأسبوع ————
 function boxView() {
   const n = M.boxesReady(S)[0]; if (!n) { view.screen = null; return homeView(); }
@@ -567,6 +592,7 @@ async function onClick(e) {
     case 'moment': S.moments = S.moments || {}; S.moments[el.dataset.k] = 1; save(); break;
     case 'pickDecor': { S.boxes = S.boxes || []; S.decor = S.decor || []; S.boxes.push(+el.dataset.w); if (id) S.decor.push({ id, week: +el.dataset.w }); save(); view.screen = null; view.tab = 'home';
       if (id) { toast('أُضيفت ' + (DECOR.find(x => x[0] === id) || [, ''])[1] + ' إلى مدينتك'); celebrate(true); } break; }
+    case 'saveVision': S.vision = $('#vision').value.trim(); save(); toast('حُفظت رؤيتك'); break;
     case 'plus': M.logCapsule(S, id, 1, 'plus'); save(); { const bb = S.tasks.find(t => t.id === id)?.building; toast(`+1 ${BYID[bb]?.res || ''} ← ${BNAME[bb] || ''}`); }; break;
     case 'capPause': { const tm = S.timer; if (tm.pausedAt) { tm.pausedTotal += Date.now() - tm.pausedAt; tm.pausedAt = null; } else tm.pausedAt = Date.now(); save(); break; }
     case 'capStop': S.timer.pausedAt = S.timer.pausedAt || Date.now(); S.timer.phase = 'ask'; save(); break;
