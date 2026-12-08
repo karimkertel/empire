@@ -23,7 +23,7 @@ export function newState(tasks = []) {
     tasks: planTasks(tasks),
     caps: [], dist: {}, habits: {}, neg: { name: 'العادة السلبية', triggers: [], events: [] },
     worship: {}, buildings, hq: 2, era: 0, dayModes: {}, weekModes: {}, skills: {},
-    timer: null, lastBackup: null, backupWeeks: [], copiedWeeks: [], dayOrder: {}, seenBadges: null, moments: {}, decor: [], boxes: [], wonders: [],
+    timer: null, lastBackup: null, backupWeeks: [], copiedWeeks: [], dayOrder: {}, seenBadges: null, moments: {}, decor: [], boxes: [], wonders: [], planLog: [], recurring: null,
   };
 }
 export function migrate(s) { // حماية بسيطة لحقول ناقصة
@@ -48,7 +48,7 @@ export function nextTask(s, d = todayISO()) {
   return later[0] || null;
 }
 export function weekTarget(s, w) {
-  const sum = weekTasks(s, w.n).reduce((a, t) => a + t.planned, 0);
+  const sum = weekTasks(s, w.n).filter(t => !t.extra).reduce((a, t) => a + t.planned, 0);
   return s.weekModes[w.n] === 'duty' ? Math.min(10, sum) : sum;
 }
 export const capsIn = (s, a, b) => s.caps.filter(c => c.date >= a && c.date <= b);
@@ -87,13 +87,13 @@ export function addResource(s, bid, v) {
   if (!bid || !s.buildings[bid] || bid === 'embassy') return;
   s.buildings[bid].res = Math.max(0, s.buildings[bid].res + v);
 }
-export function logCapsule(s, taskId, value, src, reserve = false) {
+export function logCapsule(s, taskId, value, src, reserve = false, meta = null) {
   const t = s.tasks.find(x => x.id === taskId);
   const d = todayISO();
   // بعد إكمال حصة اليوم: المورد مضاعف، لكبسولتين في اليوم على الأكثر، ولا مضاعفة بعد 10 مساءً (النوم لا يُمسّ)
   const today = s.caps.filter(c => c.date === d), plan = Math.round(dayPlan(s, d));
   const bonus = plan > 0 && sumCaps(today) >= plan && today.filter(c => c.bonus).length < 2 && new Date().getHours() < 22 && value > 0;
-  s.caps.push({ id: 'c' + Date.now(), ts: new Date().toISOString(), date: d, taskId, value, src, reserve, building: t?.building || null, skill: t?.skill || null, bonus });
+  s.caps.push({ id: 'c' + Date.now(), ts: new Date().toISOString(), date: d, taskId, value, src, reserve, building: t?.building || null, skill: t?.skill || null, bonus, ...(meta || {}) });
   if (t) t.done = Math.round((t.done + value) * 10) / 10;
   if (t) addResource(s, t.building, bonus ? value * 2 : value);
   return bonus;
@@ -265,3 +265,16 @@ export function boxChoices(s, all) {
   const owned = (s.decor || []).map(x => x.id);
   return all.filter(([id]) => !owned.includes(id)).slice(0, 3);
 }
+
+// المهام المتكررة: نسخة لكل أسبوع تُنشأ وحدها، خارج أهداف الخطة (extra) حتى لا تتغير أرقام الخطة
+export function ensureRecurring(s, d = todayISO()) {
+  const w = currentWeek(d); let added = false;
+  if (s.recurring == null) { s.recurring = [{ id: 'sat', name: 'مراجعة السبت', planned: 1, building: 'wall', skill: null, active: true }]; added = true; }
+  for (const r of (s.recurring || []).filter(x => x.active)) {
+    const id = `r_${r.id}_w${w.n}`;
+    if (!s.tasks.some(t => t.id === id)) { s.tasks.push({ id, week: w.n, order: 900, name: r.name, planned: r.planned, when: '', building: r.building, skill: r.skill, carry: false, done: 0, carried: false, deleted: false, extra: true, rec: r.id }); added = true; }
+  }
+  return added;
+}
+// سجل تعديل الخطة: لا يضيع تاريخ أي مهمة
+export function logPlan(s, taskId, what, from, to) { (s.planLog = s.planLog || []).push({ ts: new Date().toISOString(), taskId, what, from, to }); if (s.planLog.length > 400) s.planLog.shift(); }

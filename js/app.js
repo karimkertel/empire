@@ -96,6 +96,7 @@ function start() {
 const TABS = [['home', '🏰', 'الخريطة'], ['tasks', '✔', 'المهام'], ['skills', '📚', 'المهارات'], ['stats', '📊', 'الإحصاء'], ['habits', '🔁', 'العادات'], ['worship', '🕌', 'العبادة']];
 function render() {
   if (!S) return;
+  if (S.tasks.length && M.ensureRecurring(S)) save();
   const scr = view.screen;
   let body = '';
   if (scr === 'capsule') body = capsuleView();
@@ -191,13 +192,21 @@ function timerState() {
   const el = Math.floor((now - tm.start - tm.pausedTotal - paused) / 1000);
   return { ...tm, el };
 }
-function startCapsule(taskId) { S.timer = { taskId, start: Date.now(), pausedTotal: 0, pausedAt: null, phase: 'focus' }; save(); view.screen = 'capsule'; render(); }
+function startCapsule(taskId) { S.timer = { taskId, start: Date.now(), pausedTotal: 0, pausedAt: null, phase: 'pre', goal: '' }; save(); view.screen = 'capsule'; render(); }
 function capsuleView() {
   const tm = timerState(); if (!tm) { view.screen = null; return homeView(); }
   const t = S.tasks.find(x => x.id === tm.taskId) || {};
   const bid = t.building || 'workshop', lvl = S.buildings[bid]?.level || 1;
+  if (tm.phase === 'pre') {
+    return `<section class="cap pre"><small class="muted">${BNAME[bid]} · المستوى ${lvl}</small><h2>${esc(t.name)}</h2>
+    <div class="cons-sm">${construction(bid, lvl, 0)}</div>
+    <label class="goal">ماذا ستُنجز في هذه الجلسة؟ <small class="muted">(اختياري)</small><input id="capGoal" maxlength="80" placeholder="مثلاً: مسودة الفقرة الأولى" value="${esc(tm.goal || '')}"></label>
+    <p class="muted">25 دقيقة تركيز، ثم 5 راحة</p><button class="btn primary wide big" data-act="capGo">▶ ابدأ التركيز</button></section>`;
+  }
   if (tm.phase === 'ask') {
     return `<section class="cap end"><div class="cons-sm">${construction(bid, lvl, 1, true)}</div><h2>كيف كانت الكبسولة؟</h2><p class="muted">${esc(t.name)}</p>
+    ${tm.goal ? `<div class="goal-ask"><b>هدفك: ${esc(tm.goal)}</b><div class="seg">${[['yes', 'أنجزته'], ['part', 'جزئياً'], ['no', 'لا']].map(([k, n], i) => `<label><input type="radio" name="capOut" value="${k}" ${i === 0 ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div></div>` : ''}
+    <input id="capNote" maxlength="120" placeholder="سطر واحد: ماذا تحقّق؟ (اختياري)">
     <div class="col gap"><button class="btn primary" data-act="capEnd" data-v="1">كاملة</button><button class="btn" data-act="capEnd" data-v="0.5">نصفها</button><button class="btn" data-act="capEnd" data-v="0">لا</button></div>
     <label class="check"><input type="checkbox" id="fromReserve"> كبسولة تعويض من الاحتياط (بقي ${M.fmt(M.reserveLeft(S))})</label></section>`;
   }
@@ -207,7 +216,7 @@ function capsuleView() {
     <div class="row gap"><button class="btn primary grow" data-act="capNext">كبسولة أخرى</button><button class="btn grow" data-act="capDone">انتهيت</button></div></section>`;
   }
   const left = Math.max(0, FOCUS - tm.el), stage = tm.el < 500 ? 0 : tm.el < 1000 ? 1 : 2;
-  return `<section class="cap ${tm.pausedAt ? 'paused-all' : ''}"><small class="muted">${BNAME[bid]} تُبنى · المستوى ${lvl}</small><h2>${esc(t.name)}</h2>
+  return `<section class="cap ${tm.pausedAt ? 'paused-all' : ''}"><small class="muted">${BNAME[bid]} تُبنى · المستوى ${lvl}</small><h2>${esc(t.name)}</h2>${tm.goal ? `<p class="goal-line">🎯 ${esc(tm.goal)}</p>` : ''}
     <div id="cons">${construction(bid, lvl, tm.el / FOCUS)}</div>
     <div class="time ${tm.pausedAt ? 'paused' : ''}" id="tm">${mmss(left)}</div><p class="muted" id="tmn">${tm.pausedAt ? 'متوقفة · تابع حين تعود' : 'تركيز'}</p>
     <button class="chip snd" data-act="sound">${S.sound === 'rain' ? '🌧 صوت المطر: يعمل' : '🔈 صوت المطر: مطفأ'}</button>
@@ -236,7 +245,7 @@ function beep() { try { navigator.vibrate?.([200, 100, 200]); const a = new Audi
 function taskRow(t, opts = {}) {
   const dots = Array.from({ length: t.planned }, (_, i) => `<i class="${i < t.done ? 'd' : ''}"></i>`).join('');
   return `<div class="task ${t.done >= t.planned ? 'done' : ''}" data-act="taskOpen" data-id="${t.id}">
-    <div class="row between"><b>${esc(t.name)}</b>${t.carry ? '<span class="tag">قابلة للترحيل</span>' : ''}</div>
+    <div class="row between"><b>${esc(t.name)}</b>${t.extra ? '<span class="tag">🔁 متكررة</span>' : t.carry ? '<span class="tag">قابلة للترحيل</span>' : ''}</div>
     <div class="row between"><small class="muted">${BNAME[t.building]}</small><small>${M.fmt(t.done)} من ${t.planned}</small></div>
     <div class="dots-s">${dots}</div>${opts.restore ? `<button class="btn sm" data-act="unCarry" data-id="${t.id}">أرجعها للخطة</button>` : ''}</div>`;
 }
@@ -249,7 +258,9 @@ function tasksView() {
   }
   if (tab === 'all') {
     return tabs + WEEKS.map(x => { const ts = M.weekTasks(S, x.n); const tgt = M.weekTarget(S, x); const dn = M.sumCaps(M.capsIn(S, x.start, x.end));
-      return `<details ${x.n === w.n ? 'open' : ''}><summary><b>${x.label || 'الأسبوع ' + x.n}</b> · ${M.shortDate(x.start)} – ${M.shortDate(x.end)} <span class="muted">· منجز ${M.fmt(dn)} من ${tgt}</span></summary>${ts.map(t => taskRow(t)).join('')}</details>`; }).join('');
+      return `<details ${x.n === w.n ? 'open' : ''}><summary><b>${x.label || 'الأسبوع ' + x.n}</b> · ${M.shortDate(x.start)} – ${M.shortDate(x.end)} <span class="muted">· منجز ${M.fmt(dn)} من ${tgt}</span></summary>${ts.map(t => taskRow(t)).join('')}</details>`; }).join('')
+      + (() => { const del = S.tasks.filter(t => t.deleted); return del.length ? `<details><summary><b>المحذوفة</b> <span class="muted">· ${del.length} · تاريخها محفوظ</span></summary>${del.map(t => `<div class="ln"><span>${esc(t.name)} <small class="muted">· الأسبوع ${t.week} · منجز ${M.fmt(t.done)}</small></span><button class="chip" data-act="taskRestore" data-id="${t.id}">استعد</button></div>`).join('')}</details>` : ''; })()
+      + planHistory(null);
   }
   const ts = M.weekTasks(S, w.n), tgt = M.weekTarget(S, w), dn = M.sumCaps(M.capsIn(S, w.start, w.end));
   const duty = S.weekModes[w.n] === 'duty';
@@ -267,12 +278,24 @@ function taskEditView(id) {
     <label>المبنى<select id="tBld">${BUILDINGS.filter(b => !b.locked).map(b => `<option value="${b.id}" ${b.id === t.building ? 'selected' : ''}>${b.name}</option>`).join('')}</select></label>
     <label>المهارة<select id="tSkill">${SKILLS.map(s => `<option ${s === t.skill ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
     <label class="check"><input type="checkbox" id="tCarry" ${t.carry ? 'checked' : ''}> قابلة للترحيل</label>
+    ${t.id === 'new' ? '<label class="check"><input type="checkbox" id="tRepeat"> 🔁 تتكرر كل أسبوع (خارج أرقام الخطة)</label>' : t.rec ? '<label class="check"><input type="checkbox" id="tStopRec"> أوقف تكرار هذه المهمة من الأسبوع القادم</label>' : ''}
     ${t.when ? `<p class="muted small">تنتهي عندما: ${esc(t.when)}</p>` : ''}
     ${t.id !== 'new' ? `<p class="small">المنجز: ${M.fmt(t.done)} من ${t.planned}</p>` : ''}
     <button class="btn primary wide" data-act="taskSave" data-id="${t.id}">حفظ</button>
     ${t.id !== 'new' ? `<div class="row gap"><button class="btn grow" data-act="startCap" data-id="${t.id}">▶ كبسولة لها</button><button class="btn grow" data-act="plus" data-id="${t.id}"><bdi dir="ltr">+1</bdi></button></div>
     ${t.carry && !t.carried ? `<button class="btn wide" data-act="carry" data-id="${t.id}">رحّل إلى المرحلة 1</button>` : ''}
-    <button class="btn wide danger" data-act="taskDel" data-id="${t.id}">حذف</button>` : ''}</section>`;
+    <button class="btn wide danger" data-act="taskDel" data-id="${t.id}">حذف</button>` : ''}</section>
+    ${t.id !== 'new' ? planHistory(t.id) : ''}`;
+}
+
+function planHistory(taskId) {
+  const log = (S.planLog || []).filter(x => !taskId || x.taskId === taskId).slice(-30).reverse();
+  const caps = taskId ? S.caps.filter(c => c.taskId === taskId).slice(-10).reverse() : [];
+  if (!log.length && !caps.length) return '';
+  const nm = id => S.tasks.find(t => t.id === id)?.name || '';
+  return `<section class="card"><b>${taskId ? 'تاريخ المهمة' : 'سجل تعديل الخطة'}</b><ul class="day-log">
+    ${log.map(x => `<li><bdi>${M.shortDate(x.ts.slice(0, 10))}</bdi> · ${taskId ? '' : esc(nm(x.taskId)) + ' · '}${esc(x.what)}${x.from || x.to ? `: ${esc(x.from)}${x.from && x.to ? ' ← ' : ''}${esc(x.to)}` : ''}</li>`).join('')}
+    ${caps.map(c => `<li><bdi>${M.shortDate(c.date)}</bdi> · كبسولة ${M.fmt(c.value)}${c.goal ? ` · 🎯 ${esc(c.goal)} ${({ yes: '✓', part: '◐', no: '✗' })[c.outcome] || ''}` : ''}${c.note ? ` · ${esc(c.note)}` : ''}</li>`).join('')}</ul></section>`;
 }
 
 // ———— المبنى ————
@@ -666,7 +689,7 @@ function restoreFlow() {
 
 // ———— الأحداث ————
 // تراجع: كل نقرة تغيّر البيانات يمكن التراجع عنها خلال 6 ثوانٍ
-const NO_UNDO = new Set(['tab', 'back', 'open', 'bigcity', 'building', 'region', 'startCap', 'capPause', 'capStop', 'capNext', 'capDone', 'chart', 'backup', 'restore', 'lock', 'theme', 'habitDay', 'worshipDay', 'tasksTab', 'taskOpen', 'taskNew', 'importPlan', 'copySum', 'negOpen', 'negClose', 'moment', 'fog', 'gate', 'repMake', 'repShare', 'sound', 'wonderPick', 'undo']);
+const NO_UNDO = new Set(['tab', 'back', 'open', 'bigcity', 'building', 'region', 'startCap', 'capPause', 'capStop', 'capNext', 'capDone', 'chart', 'backup', 'restore', 'lock', 'theme', 'habitDay', 'worshipDay', 'tasksTab', 'taskOpen', 'taskNew', 'importPlan', 'copySum', 'negOpen', 'negClose', 'moment', 'fog', 'gate', 'repMake', 'repShare', 'sound', 'wonderPick', 'capGo', 'undo']);
 let undoT = null;
 function offerUndo(snap) {
   let u = $('#undo'); if (!u) { u = document.createElement('div'); u.id = 'undo'; document.body.appendChild(u); }
@@ -705,11 +728,14 @@ async function onClick(e) {
     case 'wonderAdd': { const n = $('#wName').value.trim(); if (!n) { toast('اكتب اسم المعلم أو اختر واحداً'); return; }
       S.wonders = S.wonders || []; S.wonders.push({ name: n, date: $('#wDate').value || M.todayISO() }); save(); toast('قام معلم جديد في مدينتك 🏛'); celebrate(true); break; }
     case 'wonderDel': if (!confirmInline(el, 'اضغط مرة أخرى للحذف')) return; S.wonders.splice(+el.dataset.i, 1); save(); break;
+    case 'capGo': S.timer = { ...S.timer, goal: ($('#capGoal')?.value || '').trim(), start: Date.now(), pausedTotal: 0, pausedAt: null, phase: 'focus' }; save(); break;
     case 'plus': { const bon = M.logCapsule(S, id, 1, 'plus'); save(); const bb = S.tasks.find(t => t.id === id)?.building; toast(`+${bon ? 2 : 1} ${BYID[bb]?.res || ''} ← ${BNAME[bb] || ''}${bon ? ' · ×2 بعد الحصة 🔥' : ''}`); break; }
     case 'capPause': { const tm = S.timer; if (tm.pausedAt) { tm.pausedTotal += Date.now() - tm.pausedAt; tm.pausedAt = null; } else tm.pausedAt = Date.now(); save(); break; }
     case 'capStop': S.timer.pausedAt = S.timer.pausedAt || Date.now(); S.timer.phase = 'ask'; save(); break;
     case 'capEnd': { const v = +el.dataset.v, rsv = $('#fromReserve')?.checked; const t = S.tasks.find(x => x.id === S.timer.taskId);
-      const bon = v > 0 ? M.logCapsule(S, S.timer.taskId, v, 'timer', rsv) : false;
+      const meta = { goal: S.timer.goal || '', outcome: S.timer.goal ? (document.querySelector('input[name="capOut"]:checked')?.value || '') : '', note: ($('#capNote')?.value || '').trim() };
+      const bon = v > 0 ? M.logCapsule(S, S.timer.taskId, v, 'timer', rsv, meta) : false;
+      if (v === 0 && (meta.note || meta.goal)) (S.capNotes = S.capNotes || []).push({ ts: new Date().toISOString(), taskId: S.timer.taskId, ...meta, value: 0 });
       S.timer = { taskId: S.timer.taskId, start: Date.now(), pausedTotal: 0, pausedAt: null, phase: 'break' }; save();
       if (v > 0 && t) { toast(`+${bon ? v * 2 : v} ${BYID[t.building].res} ← ${BNAME[t.building]}${bon ? ' · ×2 بعد الحصة 🔥' : ''}`); celebrate(bon); } break; }
     case 'capNext': { const n = M.nextTask(S); S.timer = null; if (n) { startCapsule(n.id); return; } view.screen = null; save(); break; }
@@ -719,11 +745,17 @@ async function onClick(e) {
     case 'taskNew': view.screen = 'task'; view.arg = 'new'; view.newWeek = +el.dataset.week; break;
     case 'taskSave': { const name = $('#tName').value.trim(); if (!name) { toast('اكتب اسم المهمة'); return; }
       const vals = { name, planned: Math.max(0.5, +$('#tPlanned').value || 1), week: +$('#tWeek').value, building: $('#tBld').value, skill: $('#tSkill').value, carry: $('#tCarry').checked };
-      if (id === 'new') S.tasks.push({ id: 't' + Date.now(), order: 100 + S.tasks.length, done: 0, carried: false, deleted: false, when: '', ...vals });
-      else Object.assign(S.tasks.find(t => t.id === id), vals);
+      const rep = $('#tRepeat')?.checked;
+      if (id === 'new' && rep) { const rid = 'u' + Date.now(); (S.recurring = S.recurring || []).push({ id: rid, name, planned: vals.planned, building: vals.building, skill: vals.skill, active: true }); M.ensureRecurring(S); M.logPlan(S, 'r_' + rid, 'أُضيفت متكررة', '', name); }
+      else if (id === 'new') { const nid = 't' + Date.now(); S.tasks.push({ id: nid, order: 100 + S.tasks.length, done: 0, carried: false, deleted: false, when: '', ...vals }); M.logPlan(S, nid, 'أُضيفت', '', name); }
+      else { const t = S.tasks.find(t => t.id === id); const N = { name: 'الاسم', planned: 'الكبسولات', week: 'الأسبوع', building: 'المبنى', skill: 'المهارة', carry: 'قابلة للترحيل' };
+        for (const k of Object.keys(vals)) if (String(t[k]) !== String(vals[k])) M.logPlan(S, id, N[k], k === 'building' ? BNAME[t[k]] : String(t[k] ?? ''), k === 'building' ? BNAME[vals[k]] : String(vals[k]));
+        Object.assign(t, vals);
+        if (t.rec && $('#tStopRec')?.checked) { const r = S.recurring.find(x => x.id === t.rec); if (r) { r.active = false; M.logPlan(S, id, 'أُوقف التكرار', r.name, ''); } } }
       save(); view.screen = null; view.tab = 'tasks'; toast('حُفظت'); break; }
-    case 'taskDel': if (!confirmInline(el, 'اضغط مرة أخرى للحذف')) return; S.tasks.find(t => t.id === id).deleted = true; save(); view.screen = null; break;
-    case 'carry': S.tasks.find(t => t.id === id).carried = true; save(); view.screen = null; toast('رُحّلت إلى المرحلة 1'); break;
+    case 'taskDel': if (!confirmInline(el, 'اضغط مرة أخرى للحذف')) return; { const t = S.tasks.find(t => t.id === id); t.deleted = true; M.logPlan(S, id, 'حُذفت', t.name, ''); } save(); view.screen = null; break;
+    case 'taskRestore': { const t = S.tasks.find(t => t.id === id); t.deleted = false; M.logPlan(S, id, 'استُعيدت', '', t.name); save(); toast('استُعيدت المهمة'); break; }
+    case 'carry': S.tasks.find(t => t.id === id).carried = true; M.logPlan(S, id, 'رُحّلت', '', 'المرحلة 1'); save(); view.screen = null; toast('رُحّلت إلى المرحلة 1'); break;
     case 'unCarry': e.stopPropagation(); S.tasks.find(t => t.id === id).carried = false; save(); break;
     case 'upgrade': if (M.upgrade(S, id)) { save(); toast('ارتفع ' + BNAME[id] + ' إلى المستوى ' + S.buildings[id].level + ' 🎉'); celebrate(true); } break;
     case 'upHQ': if (M.upgradeHQ(S)) { save(); toast('ارتفع المقر إلى ' + S.hq + ' 🎉'); celebrate(true); } break;
