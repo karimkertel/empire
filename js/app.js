@@ -321,7 +321,7 @@ function buildingView(id) {
     <div class="row between mt"><span>${b.icon} ${b.res} للمستوى ${u.next}</span><span>${M.fmt(st.res)} من ${u.cost}</span></div><div class="bar"><i style="width:${pct}%"></i></div>
     ${u.big ? `<div class="ms-need ${u.msOk ? 'ok' : ''}">${u.msOk ? '✓' : '🏅'} المستوى ${u.next} كبير: يحتاج ${u.msNeed === 1 ? 'إنجازاً حقيقياً' : u.msNeed + ' إنجازات حقيقية'} في ${b.name} (عندك ${u.msHave})</div>` : ''}
     ${u.ready ? `<button class="btn gold wide" data-act="upgrade" data-id="${id}">ارفع المستوى ⬆</button>` : u.capped ? `<button class="btn wide" disabled>ارفع المقر أولاً (المقر ${S.hq})</button>` : st.res >= u.cost && !u.msOk ? `<button class="btn wide" data-act="achNew" data-b="${id}">🏅 سجّل إنجازاً حقيقياً أولاً</button>` : `<button class="btn wide" disabled>ارفع المستوى (بقي ${M.fmt(u.cost - st.res)})</button>`}</section>
-  <section class="card"><b>مهام ${b.name}</b>${ts.length ? ts.map(t => `<div class="ln" data-act="taskOpen" data-id="${t.id}"><span>${esc(t.name)}</span><small class="muted">أ${t.week} · ${M.fmt(t.done)} من ${t.planned}</small></div>`).join('') : '<p class="muted">لا مهام مفتوحة</p>'}</section>
+  <section class="card"><b>مهام ${b.name}</b>${ts.length ? ts.map(t => `<div class="ln" data-act="taskOpen" data-id="${t.id}"><span>${esc(t.name)}</span><small class="muted nw">${M.fmt(t.done)} من ${t.planned}</small></div>`).join('') : '<p class="muted">لا مهام مفتوحة</p>'}</section>
   <section class="card"><b>ما يفتحه المستوى ${u.next}</b><p class="muted small">شكل أكبر للمبنى${u.next === 3 || u.next === 5 ? ' (درجة رسم جديدة)' : ''}.</p></section>
   ${achList(S.achievements.filter(a => a.building === id), 'إنجازات ' + b.name)}`;
 }
@@ -335,12 +335,18 @@ function regionsView() {
 function skillsView() {
   const pts = M.skillLevels(S);
   return `<section class="card">${SKILLS.map(s => { const p = pts[s] || 0, l = M.skillLevel(p), r = p % SKILL_STEP, g = M.skillStage(S, s);
-    const steps = M.SKILL_STAGES.map((x, i) => `<i class="${i <= g.i ? 'on' : ''}" title="${x.n}"></i>`).join('');
-    const nx = g.next ? `<small class="muted">للمرحلة «${g.next.n}»: ${g.caps >= g.next.caps ? '✓' : '○'} كبسولات <bdi>${M.fmt(Math.min(g.caps, g.next.caps))}</bdi> من <bdi>${g.next.caps}</bdi> · ${g.ach >= g.next.ach ? '✓' : '○'} إنجازات حقيقية <bdi>${Math.min(g.ach, g.next.ach)}</bdi> من <bdi>${g.next.ach}</bdi></small>` : '<small class="muted">أعلى مرحلة 🎓</small>';
-    return `<div class="sk"><div class="row between"><b>${s}</b><span class="lvl">م${l}</span></div><div class="stage-row"><span class="stg">${g.cur.n}</span><span class="stg-dots">${steps}</span></div>${nx}
-      <small class="muted">${M.fmt(r)} من ${SKILL_STEP} كبسولات للمستوى ${l + 1} · المجموع ${M.fmt(p)}</small><div class="bar"><i style="width:${r / SKILL_STEP * 100}%"></i></div></div>`; }).join('')}</section>
-  <section class="card"><div class="row between"><b>كيف ترتفع المرحلة؟</b><button class="chip" data-act="achNew">🏅 أضف إنجازاً</button></div><p class="muted small">المستوى يأتي من الكبسولات. المرحلة تحتاج الكبسولات وإنجازاً حقيقياً معاً: مقابلة أُجريت، أتمتة تعمل، ميزانية أُغلقت.</p></section>
-  <p class="muted small">ربط المهمة بالمهارة يُعدّل من صفحة المهمة.</p>`;
+    const steps = M.SKILL_STAGES.map((x, i) => `<i class="${i <= g.i ? 'on' : ''}"></i>`).join('');
+    let need = 'أعلى مرحلة 🎓';
+    if (g.next) { const c = Math.max(0, g.next.caps - g.caps), n = Math.max(0, g.next.ach - g.ach), parts = [];
+      if (c > 0) parts.push(`${M.fmt(c)} ${c <= 10 && c > 2 ? 'كبسولات' : 'كبسولة'}`);
+      if (n > 0) parts.push(n === 1 ? 'إنجاز واحد' : `${n} إنجازات`);
+      need = `ينقصك لمرحلة «${g.next.n}»: ${parts.join(' و')}`; }
+    return `<details class="sk"><summary><div class="sk-top"><b>${s}</b><span class="lvl">المستوى ${l}</span></div>
+      <div class="sk-mid"><span class="stg">${g.cur.n}</span><span class="stg-dots">${steps}</span></div>
+      <div class="bar"><i style="width:${r / SKILL_STEP * 100}%"></i></div><p class="sk-need">${need}</p></summary>
+      <div class="sk-more"><p>نحو المستوى ${l + 1}: <b>${M.fmt(r)}</b> من <b>${SKILL_STEP}</b> كبسولات</p><p>كل الكبسولات: <b>${M.fmt(p)}</b></p><p>الإنجازات الحقيقية: <b>${g.ach}</b></p></div></details>`; }).join('')}</section>
+  <section class="card"><div class="row between"><b>المستوى والمرحلة</b><button class="chip" data-act="achNew">🏅 أضف إنجازاً</button></div>
+    <p class="small"><b>المستوى</b> يرتفع بالكبسولات.<br><b>المرحلة</b> تحتاج الكبسولات وإنجازاً حقيقياً معاً: مقابلة أُجريت، أتمتة تعمل، ميزانية أُغلقت.</p><p class="muted small">المس أي مهارة لترى تفاصيلها.</p></section>`;
 }
 
 // ———— الإحصاء ————
@@ -355,7 +361,7 @@ function statsView() {
   return `${ml && ml.late > 0.2 ? `<div class="banner warn">⚠ ${ml.m.name} متأخر ${Math.round(ml.late * 100)}% (الحد 20%): تنفيذ أم افتراض؟</div>` : ''}
   <section class="card" data-act="chart"><b>الكبسولات</b> <small class="muted">· لمسة = رسم الأسابيع</small>
     <div class="kpi"><div><b>${M.fmt(wd)} من ${wt}</b><small>الأسبوع</small></div><div><b>${M.fmt(md)} من ${mt}</b><small>${m.name}</small></div><div><b>${M.fmt(all)} من ${allT}</b><small>المرحلة</small></div></div>
-    <small class="muted">الاحتياط: بقي ${M.fmt(M.reserveLeft(S))} من ${RESERVE_START} · المرحّل: ${S.tasks.filter(t => t.carried && !t.deleted).length} مهمة${ml ? ` · تأخر الشهر ${Math.round(ml.late * 100)}%` : ''}</small>${weeksChart}</section>
+    <div class="mini3"><div><b>${M.fmt(M.reserveLeft(S))}</b><small>احتياط باقٍ</small></div><div><b>${S.tasks.filter(t => t.carried && !t.deleted).length}</b><small>مهام مرحّلة</small></div>${ml ? `<div><b>${Math.round(ml.late * 100)}%</b><small>تأخر الشهر</small></div>` : ''}</div>${weeksChart}</section>
   ${planVsDone(w)}${attentionCard(d)}${areaCard(w)}${timeline(d)}
   ${achList(S.achievements.slice(-4).reverse(), 'سجل الإنجازات', true)}
   <section class="card"><b>بوابة التطور</b> <small class="muted">${g.trial ? '· تجربة، تُحسب من 3 جانفي' : '· من 3 جانفي'}</small>
@@ -384,8 +390,8 @@ function attentionCard(d) {
 function areaCard(w) {
   const wk = M.capsByArea(S, w.start, w.end), all = M.capsByArea(S, WEEKS[0].start, WEEKS[WEEKS.length - 1].end);
   const mx = Math.max(1, ...Object.values(wk));
-  return `<section class="card"><b>الكبسولات حسب المجال</b> <small class="muted">· هذا الأسبوع (المرحلة كلها)</small>
-    ${M.AREAS.map(a => `<div class="area"><span class="nm"><i style="background:${a.col}"></i>${a.name}</span><span class="ab"><i style="width:${(wk[a.id] / mx * 100).toFixed(0)}%;background:${a.col}"></i></span><span class="v"><bdi>${M.fmt(wk[a.id])}</bdi> <small class="muted">(${M.fmt(all[a.id])})</small></span></div>`).join('')}</section>`;
+  return `<section class="card"><b>الكبسولات حسب المجال</b> <small class="muted">· هذا الأسبوع</small>
+    ${M.AREAS.map(a => `<div class="area"><span class="nm"><i style="background:${a.col}"></i>${a.name}</span><span class="ab"><i style="width:${(wk[a.id] / mx * 100).toFixed(0)}%;background:${a.col}"></i></span><span class="v"><bdi>${M.fmt(wk[a.id])}</bdi></span></div>`).join('')}</section>`;
 }
 // خط الأسابيع الـ13: نقطة لكل أسبوع بنسبة إنجازه، ومعالم الخطة وإنجازاتك الكبرى فوقه
 function timeline(d) {
@@ -489,7 +495,7 @@ function habitsView() {
     ${row('read', 'القراءة', 'الهدف ' + tg.read, hd.read)}
     ${row('english', 'الإنجليزية', 'لمسة = تمّت اليوم', hd.english)}
     ${row('sport', 'الرياضة اليوم', `هذا الأسبوع ${sp} من ${tg.sport} ${tg.sportNote}`, hd.sport)}
-    <section class="neg"><b>${esc(S.neg.name)}</b> <small class="muted">· هذا الأسبوع ${wk}${prev !== null ? ` (الماضي ${prev})` : ''} · قاومتَ ${S.neg.resists.filter(e => e.date >= w.start && e.date <= w.end).length}</small>
+    <section class="neg"><b>${esc(S.neg.name)}</b><div class="mini3"><div><b>${wk}</b><small>حدث هذا الأسبوع</small></div><div><b>${S.neg.resists.filter(e => e.date >= w.start && e.date <= w.end).length}</b><small>قاومتَ</small></div>${prev !== null ? `<div><b>${prev}</b><small>الأسبوع الماضي</small></div>` : ''}</div>
       <div class="row gap"><button class="btn neg-btn grow" data-act="negOpen">حدث الآن</button><button class="btn resist-btn grow" data-act="resistOpen">✊ قاومتُ</button></div><small class="muted">بلا لوم: التسجيل نفسه خطوة، والمقاومة تُحسب لك.</small>${negTrendView(d)}</section>
     ${view.negPick ? negPicker(view.negPick === 'resist') : ''}
     ${challengesView(d)}`;
@@ -508,7 +514,7 @@ function challengesView(d) {
     const dots = Array.from({ length: c.days }, (_, i) => `<i class="${i < p.ok ? 'on' : ''}"></i>`).join('');
     return `<div class="ch ${p.done ? 'done' : p.expired ? 'exp' : ''}"><div class="row between"><b>${name(c.habit)} · ${c.days} يوماً</b><small class="muted">المحاولة ${c.attempt || 1}</small></div>
       <small class="muted">الحد الأدنى: ${esc(c.min)}</small><div class="ch-dots d${c.days}">${dots}</div>
-      <small>${p.done ? '✓ أتممت التحدي 🎉' : p.expired ? `انتهت المهلة: حققت ${p.ok} من ${c.days}، وهي محفوظة لك` : `${p.ok} من ${c.days} · المهلة حتى ${M.shortDate(p.end)} (لا يُصفَّر يوم فائت)`}</small>
+      <small>${p.done ? '✓ أتممت التحدي 🎉' : p.expired ? `انتهت المهلة: حققت ${p.ok} من ${c.days}، وهي محفوظة لك` : `<b>${p.ok}</b> من ${c.days} يوماً<br><span class="muted">المهلة حتى ${M.shortDate(p.end)}، واليوم الفائت لا يمحو ما سبقه</span>`}</small>
       ${p.done ? `<button class="chip" data-act="chClose" data-id="${c.id}">إلى السجل</button>` : p.expired ? `<div class="row gap"><button class="btn" data-act="chRetry" data-id="${c.id}">أعد المحاولة</button><button class="chip" data-act="chClose" data-id="${c.id}">إلى السجل</button></div>` : ''}</div>`; };
   const form = view.chForm ? `<div class="sheet-in form"><label>العادة<select id="chHab">${M.CH_HABITS.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label>
     <div class="seg">${[7, 14, 30].map((n, i) => `<label><input type="radio" name="chDays" value="${n}" ${i === 0 ? 'checked' : ''}><span>${n} يوماً</span></label>`).join('')}</div>
@@ -543,7 +549,7 @@ function worshipView() {
     <div class="row gap wrap"><select id="hS">${SURAHS.map(s => `<option value="${s[0]}" ${(view.lastSurah || 78) == s[0] ? 'selected' : ''}>${s[1]} (${s[2]})</option>`).join('')}</select>
     <input id="hF" type="number" min="1" placeholder="من" class="num"><input id="hT" type="number" min="1" placeholder="إلى" class="num"><button class="btn" data-act="hifzAdd" data-d="${d}">سجّل</button></div>
     ${hifzGrid()}
-    <small class="muted">الوتيرة: ${hz.week} آية في آخر 7 أيام · المحفوظ المسجّل ${hz.total} آية${eta ? ` · جزء عمّ بهذه الوتيرة في نحو ${eta} أسبوعاً` : ''}</small></details>
+    <div class="mini3"><div><b>${hz.week}</b><small>آية في 7 أيام</small></div><div><b>${hz.total}</b><small>آية محفوظة</small></div>${eta ? `<div><b>${eta}</b><small>أسبوعاً لجزء عمّ</small></div>` : ''}</div></details>
   ${it.ramadan ? `<details open class="sec"><summary>رمضان</summary><div class="chips">${tog(w.fast, 'صائم', 'fast', 'fast')}</div>
     <label class="row gap">ختمة التلاوة: أجزاء اليوم <input id="khatma" type="number" min="0" step="0.5" class="num" value="${w.k || ''}" data-d="${d}"></label>
     <small class="muted">مجموع الختمة: ${M.fmt(Object.values(S.worship).reduce((s2, v) => s2 + (+v.k || 0), 0))} من 30 جزءاً</small></details>` : ''}
