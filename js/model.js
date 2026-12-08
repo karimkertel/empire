@@ -23,7 +23,7 @@ export function newState(tasks = []) {
     tasks: planTasks(tasks),
     caps: [], dist: {}, habits: {}, neg: { name: 'العادة السلبية', triggers: [], events: [] },
     worship: {}, buildings, hq: 2, era: 0, dayModes: {}, weekModes: {}, skills: {},
-    timer: null, lastBackup: null, backupWeeks: [], copiedWeeks: [], dayOrder: {}, seenBadges: null,
+    timer: null, lastBackup: null, backupWeeks: [], copiedWeeks: [], dayOrder: {}, seenBadges: null, moments: {},
   };
 }
 export function migrate(s) { // حماية بسيطة لحقول ناقصة
@@ -235,5 +235,20 @@ export function tipOfDay(s, d = todayISO(), names = {}) {
     return { t: `${names[idle[0]] || ''} ينتظرك${idle[1] < 99 ? ` منذ ${idle[1]} أيام` : ''}: كبسولة واحدة في «${t.name}» تحرّكه.`, act: 'startCap', id: t.id }; }
   const gl = daysBetween(d, GATE_START).length - 1;
   if (gl > 0 && gl <= 14) return { t: `بعد ${gl} يوماً تبدأ البوابات تُحسب (3 جانفي). جرّب الآن بلا ضغط.` };
+  return null;
+}
+
+// لحظات: عودة بعد غياب، وبداية جديدة (أسبوع، شهر، رمضان)
+export function moment(s, d = todayISO()) {
+  const seen = s.moments || {};
+  const lastCap = s.caps.reduce((m, c) => c.date < d && c.date > m ? c.date : m, '');
+  const gap = lastCap ? daysBetween(lastCap, d).length - 1 : 0;
+  const offGap = lastCap ? daysBetween(addDays(lastCap, 1), addDays(d, -1)).filter(x => !isOffDay(s, x)).length : 0;
+  if (gap >= 3 && offGap >= 3 && !s.caps.some(c => c.date === d) && !seen['ret-' + d]) return { key: 'ret-' + d, kind: 'ret', gap };
+  const w = weekOf(d), m = MONTHS.find(x => x.start === d);
+  if (w && w.start === d && !seen['fresh-' + d]) {
+    const pw = WEEKS.find(x => x.n === w.n - 1), last = pw ? sumCaps(capsIn(s, pw.start, pw.end)) : null;
+    return { key: 'fresh-' + d, kind: 'fresh', week: w, month: m || null, ramadan: w.ramadan && !(pw && pw.ramadan), last };
+  }
   return null;
 }

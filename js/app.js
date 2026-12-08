@@ -142,6 +142,15 @@ function celebrate(big = false) {
 }
 
 // ———— الشاشة الرئيسية ————
+function momentCard(mo) {
+  const n = M.nextTask(S);
+  if (mo.kind === 'ret') return `<section class="card moment"><b>أهلاً بعودتك 🌿</b><p>غبت ${mo.gap} أيام، ولا حساب لما فات. المباني كما تركتها، ولا شيء هُدم.</p>
+    <p class="muted">ابدأ بكبسولة واحدة فقط اليوم، والباقي يأتي.</p><div class="row gap">${n ? `<button class="btn primary grow" data-act="startCap" data-id="${n.id}">▶ كبسولة واحدة</button>` : ''}<button class="btn" data-act="moment" data-k="${mo.key}">لاحقاً</button></div></section>`;
+  const title = mo.ramadan ? 'رمضان مبارك 🌙 بداية جديدة' : mo.month ? `${mo.month.name} يبدأ اليوم ✨` : `أسبوع جديد ✨ ${mo.week.label || 'الأسبوع ' + mo.week.n}`;
+  return `<section class="card moment fresh"><b>${title}</b><p>صفحة بيضاء: ما فات انتهى، وهذا الأسبوع لك.</p>
+    <p class="muted">هدف الأسبوع: ${esc((S.goals || {})[mo.week.n] || '—')} · ${M.weekTarget(S, mo.week)} كبسولة${mo.last !== null ? ` · الأسبوع الماضي بنيت ${M.fmt(mo.last)} 👏` : ''}</p>
+    <div class="row gap"><button class="btn primary grow" data-act="moment" data-k="${mo.key}">لنبدأ</button></div></section>`;
+}
 function banners() {
   const d = M.todayISO(); let h = '';
   const ml = M.monthLate(S, d);
@@ -156,7 +165,8 @@ function homeView() {
   const plan = Math.round(M.dayPlan(S, d)), done = M.sumCaps(M.capsIn(S, d, d));
   const quota = plan ? Array.from({ length: Math.max(plan, Math.ceil(done)) }, (_, i) => `<i class="${i < done ? 'd' : ''}"></i>`).join('') : '';
   const tip = S.tasks.length ? M.tipOfDay(S, d, BNAME) : null;
-  return `${banners()}${tip ? `<div class="tip" ${tip.act ? `data-act="${tip.act}" data-id="${tip.id}"` : ''}><span>💡</span><span>${esc(tip.t)}</span></div>` : ''}
+  const mo = S.tasks.length ? M.moment(S, d) : null;
+  return `${mo ? momentCard(mo) : ''}${banners()}${tip ? `<div class="tip" ${tip.act ? `data-act="${tip.act}" data-id="${tip.id}"` : ''}><span>💡</span><span>${esc(tip.t)}</span></div>` : ''}
   <section class="card task-card">
     ${t ? `<small class="muted">المهمة التالية · الأسبوع ${t.week} · ${BNAME[t.building]}</small>
     <h2>${esc(t.name)}</h2><small class="muted">${M.fmt(t.done)} من ${t.planned} كبسولات</small>` : (S.tasks.length ? '<h2>كل مهام الخطة منجزة 🎉</h2>' : '<h2>لم تُضف الخطة بعد</h2><button class="btn primary wide" data-act="importPlan">اختر ملف الخطة</button>')}
@@ -518,7 +528,7 @@ function restoreFlow() {
 
 // ———— الأحداث ————
 // تراجع: كل نقرة تغيّر البيانات يمكن التراجع عنها خلال 6 ثوانٍ
-const NO_UNDO = new Set(['tab', 'back', 'open', 'bigcity', 'building', 'region', 'startCap', 'capPause', 'capStop', 'capNext', 'capDone', 'chart', 'backup', 'restore', 'lock', 'theme', 'habitDay', 'worshipDay', 'tasksTab', 'taskOpen', 'taskNew', 'importPlan', 'copySum', 'negOpen', 'negClose', 'undo']);
+const NO_UNDO = new Set(['tab', 'back', 'open', 'bigcity', 'building', 'region', 'startCap', 'capPause', 'capStop', 'capNext', 'capDone', 'chart', 'backup', 'restore', 'lock', 'theme', 'habitDay', 'worshipDay', 'tasksTab', 'taskOpen', 'taskNew', 'importPlan', 'copySum', 'negOpen', 'negClose', 'moment', 'undo']);
 let undoT = null;
 function offerUndo(snap) {
   let u = $('#undo'); if (!u) { u = document.createElement('div'); u.id = 'undo'; document.body.appendChild(u); }
@@ -543,6 +553,7 @@ async function onClick(e) {
     case 'dayMove': { const d = M.todayISO(), ids = M.dayList(S, d).items.map(i => i.task.id), i = ids.indexOf(id), j = i + +el.dataset.k;
       if (i < 0 || j < 0 || j >= ids.length) return; [ids[i], ids[j]] = [ids[j], ids[i]]; S.dayOrder = S.dayOrder || {}; S.dayOrder[d] = ids; save(); break; }
     case 'theme': S.theme = el.dataset.k; save(); break;
+    case 'moment': S.moments = S.moments || {}; S.moments[el.dataset.k] = 1; save(); break;
     case 'plus': M.logCapsule(S, id, 1, 'plus'); save(); { const bb = S.tasks.find(t => t.id === id)?.building; toast(`+1 ${BYID[bb]?.res || ''} ← ${BNAME[bb] || ''}`); }; break;
     case 'capPause': { const tm = S.timer; if (tm.pausedAt) { tm.pausedTotal += Date.now() - tm.pausedAt; tm.pausedAt = null; } else tm.pausedAt = Date.now(); save(); break; }
     case 'capStop': S.timer.pausedAt = S.timer.pausedAt || Date.now(); S.timer.phase = 'ask'; save(); break;
