@@ -14,12 +14,15 @@ let S = null, KEY = null, SALT = null, lastActive = Date.now(), saveT = null, ti
 let view = { tab: 'home', screen: null, arg: null, tasksTab: 'week', habitDate: null, worshipDate: null, pick: null };
 
 // ———— الحفظ المشفّر ————
-async function saveNow() { const box = await C.encryptJSON(KEY, SALT, S); await DB.put('box', box); }
-function save() { clearTimeout(saveT); saveT = setTimeout(() => saveNow().catch(e => toast('خطأ في الحفظ: ' + e.message)), 250); }
+// النسخة الأخيرة في الذاكرة: يحتاجها iOS لفتح المشاركة فوراً عند النقر
+let lastBox = null, dirty = false;
+async function saveNow() { dirty = false; const box = await C.encryptJSON(KEY, SALT, S); lastBox = box; await DB.put('box', box); }
+function save() { dirty = true; clearTimeout(saveT); saveT = setTimeout(() => saveNow().catch(e => toast('خطأ في الحفظ: ' + e.message)), 250); }
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('on'), 2600); }
 
 // ———— القفل ————
 function lockNow() { KEY = null; S = null; renderLock(); }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && KEY && Date.now() - lastActive > LOCK_MS) saveNow().finally(lockNow); });
 function touch() { if (KEY && Date.now() - lastActive > LOCK_MS) { saveNow().finally(lockNow); return false; } lastActive = Date.now(); return true; }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') touch(); else if (KEY) saveNow(); });
 
@@ -49,14 +52,14 @@ function renderSetup() {
     pinPad('أعد كتابة الرمز', 'للتأكد', async p2 => {
       if (p1 !== p2) { renderSetup(); setTimeout(() => err('الرمزان مختلفان، أعد المحاولة'), 50); return; }
       $('#app').innerHTML = '<div class="lock"><p>لحظة… تجهيز التشفير</p></div>';
-      SALT = C.newSalt(); KEY = await C.deriveKey(p1, SALT); S = M.newState(); await saveNow(); lastActive = Date.now(); renderPlanAsk();
+      SALT = C.newSalt(); KEY = await C.deriveKey(p1, SALT); S = M.newState(); await saveNow(); try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch {} lastActive = Date.now(); renderPlanAsk();
     });
   }, `<button class="link" id="restoreFirst">لديّ نسخة مشفّرة: استرجعها</button>`);
   $('#restoreFirst').onclick = () => restoreFlow();
 }
 // ملف الخطة لا يوجد في الكود العام: يُختار مرة واحدة ويُحفظ داخل الصندوق المشفّر
 function pickPlan(done) {
-  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json';
+  const inp = document.createElement('input'); inp.type = 'file'; 
   inp.onchange = async () => {
     try {
       const f = JSON.parse(await inp.files[0].text());
@@ -85,7 +88,7 @@ function start() {
   document.onclick = onClick; document.oninput = onInput; document.onchange = onChange;
   if (S.timer) { view.screen = 'capsule'; }
   render();
-  clearInterval(tickT); tickT = setInterval(() => { if (view.screen === 'capsule' && KEY) renderCapsuleTick(); }, 1000);
+  clearInterval(tickT); tickT = setInterval(() => { if (view.screen === 'capsule' && KEY) { if (document.visibilityState === 'visible') lastActive = Date.now(); renderCapsuleTick(); } }, 1000);
 }
 
 // ———— الإطار ————
@@ -403,7 +406,7 @@ function settingsView() {
 
 // ———— النسخ والاسترجاع ————
 async function doBackup() {
-  await saveNow(); const box = await DB.get('box');
+  if (dirty || !lastBox) await saveNow(); const box = lastBox;
   const name = `empire-backup-${M.todayISO()}.json`;
   const file = new File([JSON.stringify(box)], name, { type: 'application/json' });
   const w = M.currentWeek();
@@ -414,7 +417,7 @@ async function doBackup() {
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click(); mark(); toast('نُزّلت النسخة');
 }
 function restoreFlow() {
-  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json';
+  const inp = document.createElement('input'); inp.type = 'file'; 
   inp.onchange = async () => {
     let box; try { box = JSON.parse(await inp.files[0].text()); if (box.app !== 'empire') throw 0; } catch { toast('الملف ليس نسخة من الإمبراطورية'); return; }
     pinPad('استرجاع النسخة', 'اكتب رمز هذه النسخة', async p => {
