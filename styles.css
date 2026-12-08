@@ -220,3 +220,13 @@ details.sk summary{list-style:none;cursor:pointer}details.sk summary::-webkit-de
 .sk-more{margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--soft);font-size:14px}.sk-more p{margin:2px 0}
 .mini3{display:flex;gap:8px;margin-top:8px}.mini3>div{flex:1;background:var(--soft);border-radius:10px;padding:6px 4px;text-align:center;display:flex;flex-direction:column}.mini3 b{font-size:18px}.mini3 small{font-size:12px;color:var(--muted)}
 .ln .nw,.nw{white-space:nowrap}
+/* تدقيق الوقت والنوم */
+.audit-btn{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:52px;margin:0 0 12px;padding:10px 14px;border:2px dashed #94a3b8;border-radius:14px;background:var(--card);color:var(--ink);cursor:pointer}.audit-btn span{font-weight:700;font-size:16px}.audit-btn small{color:var(--muted);font-size:13px}
+.aud-types{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}.aud-t{display:flex;flex-direction:column;align-items:center;gap:2px;padding:12px 6px;border-radius:14px;border:2px solid var(--line);background:var(--soft);color:var(--ink);cursor:pointer}.aud-t span{font-size:26px}.aud-t small{color:var(--muted);font-size:12px}
+.aud-t.waste{border-color:#e7a99a}.aud-t.good{border-color:#86efac}.aud-t.need{border-color:#cbd5e1}
+.aud-dur{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}.aud-dur .btn{min-height:56px;font-size:18px;font-weight:700}
+#audNote{display:block;width:100%;min-height:44px;margin-bottom:10px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--card);color:var(--ink)}
+.area .ab i.waste{background:#e7a99a}.area .ab i.need{background:#94a3b8}.area .ab i.good{background:#4ade80}
+.sl-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.sl{display:flex;flex-direction:column;gap:6px}.sl .btn{min-height:48px;font-weight:700}.sl .btn.done{border-color:var(--green)}
+.sl input[type=time]{min-height:40px;border:1px solid var(--line);border-radius:10px;padding:0 8px;background:var(--card);color:var(--ink);width:100%}
+.area.aud{grid-template-columns:128px 1fr 44px}.area.aud .nm{white-space:nowrap}

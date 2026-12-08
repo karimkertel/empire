@@ -23,7 +23,7 @@ export function newState(tasks = []) {
     tasks: planTasks(tasks),
     caps: [], dist: {}, habits: {}, neg: { name: 'العادة السلبية', triggers: [], events: [], resists: [] },
     worship: {}, buildings, hq: 2, era: 0, dayModes: {}, weekModes: {}, skills: {},
-    timer: null, lastBackup: null, backupWeeks: [], copiedWeeks: [], dayOrder: {}, seenBadges: null, moments: {}, decor: [], boxes: [], wonders: [], planLog: [], recurring: null, achievements: [], challenges: [],
+    timer: null, lastBackup: null, backupWeeks: [], copiedWeeks: [], dayOrder: {}, seenBadges: null, moments: {}, decor: [], boxes: [], wonders: [], planLog: [], recurring: null, achievements: [], challenges: [], audit: null, sleep: {},
   };
 }
 export function migrate(s) { // حماية بسيطة لحقول ناقصة
@@ -359,3 +359,39 @@ export function worshipHistory(s, d = todayISO(), n = 8) {
     out.push({ w: x, days: days.length, five, first: p ? Math.round(f / p * 100) : null, adh, ay }); }
   return out;
 }
+
+// ———— تدقيق الوقت (أسبوعان) ————
+export const AUDIT_DAYS = 14;
+export const AUDIT_TYPES = [
+  { id: 'phone', ic: '📱', name: 'هاتف وريلز', kind: 'waste' },
+  { id: 'idle', ic: '😶', name: 'بلا سبب', kind: 'waste' },
+  { id: 'road', ic: '🚗', name: 'طريق وانتظار', kind: 'need' },
+  { id: 'good', ic: '✅', name: 'وقت جيد', kind: 'good' },
+];
+export const AUDIT_SUBS = ['عمل', 'تعلم', 'عائلة', 'أخرى'];
+export function ensureAudit(s, d = todayISO()) { if (!s.audit) { s.audit = { start: d, logs: [] }; return true; } return false; }
+export function auditActive(s, d = todayISO()) { return !!s.audit && d < addDays(s.audit.start, AUDIT_DAYS); }
+export function auditDay(s, d = todayISO()) { return s.audit ? Math.min(AUDIT_DAYS, daysBetween(s.audit.start, d).length) : 0; }
+export function auditReport(s, d = todayISO()) {
+  const logs = (s.audit?.logs || []), by = {}, sub = {};
+  for (const l of logs) { by[l.type] = (by[l.type] || 0) + l.min; if (l.type === 'good') sub[l.sub || 'أخرى'] = (sub[l.sub || 'أخرى'] || 0) + l.min; }
+  const days = Math.max(1, auditDay(s, d));
+  const waste = (by.phone || 0) + (by.idle || 0);
+  const goodFree = (by.good || 0) - (sub['عمل'] || 0);
+  return { by, sub, days, waste, wastePerDay: waste / days, freePerDay: (waste + goodFree) / days, ready: s.audit && d >= addDays(s.audit.start, AUDIT_DAYS - 1) };
+}
+// ———— النوم: الهدف 22:30، والاستيقاظ 5:30 ————
+export const SLEEP_BED = '22:30', SLEEP_WAKE = '05:30', SLEEP_GRACE = 10;
+const toMin = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+// الليلة تُنسب إلى تاريخ مسائها: النوم بعد منتصف الليل يُحسب لليوم السابق
+export const nightOf = (date = new Date()) => { const d = iso(date); return date.getHours() < 12 ? addDays(d, -1) : d; };
+export function bedOnTime(t) { const m = toMin(t); return m >= 12 * 60 && m <= toMin(SLEEP_BED) + SLEEP_GRACE; }
+export function sleepHours(n) { if (!n?.bed || !n?.wake) return null; let a = toMin(n.bed), b = toMin(n.wake); if (b <= a) b += 1440; return (b - a) / 60; }
+export function sleepStats(s, from, to) {
+  const nights = Object.entries(s.sleep || {}).filter(([k]) => k >= from && k <= to).map(([, v]) => v);
+  const withBed = nights.filter(n => n.bed), hrs = nights.map(sleepHours).filter(h => h !== null);
+  return { nights: withBed.length, onTime: withBed.filter(n => bedOnTime(n.bed)).length, avg: hrs.length ? hrs.reduce((a, b) => a + b, 0) / hrs.length : null, wakeOk: nights.filter(n => n.wake && toMin(n.wake) <= toMin(SLEEP_WAKE) + SLEEP_GRACE).length, wakes: nights.filter(n => n.wake).length };
+}
+// تسجيل النوم يعلّم عادة النوم (بوابة 80%) إن كان في الوقت
+export function setBed(s, night, t) { const n = (s.sleep[night] = s.sleep[night] || {}); n.bed = t; habitDay(s, night).sleep = bedOnTime(t); }
+export function setWake(s, night, t) { const n = (s.sleep[night] = s.sleep[night] || {}); n.wake = t; }

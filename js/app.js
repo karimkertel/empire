@@ -97,6 +97,7 @@ const TABS = [['home', '🏰', 'الخريطة'], ['tasks', '✔', 'المهام
 function render() {
   if (!S) return;
   if (S.tasks.length && M.ensureRecurring(S)) save();
+  if (S.tasks.length && M.ensureAudit(S)) save();
   const scr = view.screen;
   let body = '';
   if (scr === 'capsule') body = capsuleView();
@@ -180,10 +181,27 @@ function homeView() {
     ${(() => { const k = M.streak(S, d); return `<div class="streak"><span class="${k.today ? 'lit' : ''}">🔥 <b>${k.cur}</b> ${k.cur === 1 ? 'يوم' : 'أيام'}</span><span title="يوم كامل يعطي تجميداً يحمي يوماً فائتاً">❄️ ${k.frz} من 2</span><span class="muted">الأفضل ${k.best}</span></div>${k.today ? '' : '<small class="muted">كبسولة واحدة اليوم تكفي لتستمر السلسلة.</small>'}`; })()}
     <div class="row gap">${t ? `<button class="btn primary grow" data-act="startCap" data-id="${t.id}">▶ ابدأ كبسولة</button><button class="btn plus" data-act="plus" data-id="${t.id}" aria-label="أضف كبسولة"><bdi dir="ltr">+1</bdi></button>` : ''}</div>
   </section>
+  ${M.auditActive(S, d) ? auditButton(d) : ''}${view.audit ? auditSheet() : ''}
   <section class="city-wrap ${view.bigCity ? 'big' : ''}">
     <div class="city-head"><b>العصر ${S.era} · ${ERAS[S.era].name}</b><span><button class="chip" data-act="open" data-s="regions">الأقاليم</button><button class="chip" data-act="bigcity">${view.bigCity ? 'تصغير' : 'تكبير'}</button></span></div>
     ${city(S, BNAME, new Date().getHours(), gateInfo().map(g => g.col))}
   </section>`;
+}
+
+function auditButton(d) {
+  const today = (S.audit.logs || []).filter(l => l.date === d), w = today.filter(l => l.type === 'phone' || l.type === 'idle').reduce((a, l) => a + l.min, 0);
+  return `<button class="audit-btn" data-act="auditOpen"><span>⏱ أين ذهب وقتي؟</span><small>اليوم ${M.auditDay(S, d)} من ${M.AUDIT_DAYS}${today.length ? ` · ضائع اليوم ${hm(w)}` : ''}</small></button>`;
+}
+const hm = m => m >= 60 ? `${M.fmt(m / 60)}س` : `${m}د`;
+function auditSheet() {
+  const a = view.audit;
+  if (a.step === 1) return `<div class="sheet"><b>أين ذهب وقتك؟</b><div class="aud-types">${M.AUDIT_TYPES.map(t => `<button class="aud-t ${t.kind}" data-act="auditType" data-id="${t.id}"><span>${t.ic}</span><b>${t.name}</b><small>${{ waste: 'ضائع', need: 'ضروري', good: 'عمل، تعلم، عائلة' }[t.kind]}</small></button>`).join('')}</div><button class="btn wide" data-act="auditClose">إلغاء</button></div>`;
+  const t = M.AUDIT_TYPES.find(x => x.id === a.type);
+  return `<div class="sheet"><b>${t.ic} ${t.name}: كم من الوقت؟</b>
+    ${a.type === 'good' ? `<div class="chips">${M.AUDIT_SUBS.map(x => `<button class="chip lg ${a.sub === x ? 'sel' : ''}" data-act="auditSub" data-id="${x}">${x}</button>`).join('')}</div>` : ''}
+    <div class="aud-dur">${[[15, '15د'], [30, '30د'], [60, '1س'], [120, '2س']].map(([m, n]) => `<button class="btn big" data-act="auditSave" data-id="${m}">${n}</button>`).join('')}</div>
+    <input id="audNote" maxlength="60" placeholder="ملاحظة (اختيارية)">
+    <div class="row gap"><button class="btn grow" data-act="auditBack">→ رجوع</button><button class="btn" data-act="auditClose">إلغاء</button></div></div>`;
 }
 
 // ———— شاشة الكبسولة ————
@@ -362,7 +380,7 @@ function statsView() {
   <section class="card" data-act="chart"><b>الكبسولات</b> <small class="muted">· لمسة = رسم الأسابيع</small>
     <div class="kpi"><div><b>${M.fmt(wd)} من ${wt}</b><small>الأسبوع</small></div><div><b>${M.fmt(md)} من ${mt}</b><small>${m.name}</small></div><div><b>${M.fmt(all)} من ${allT}</b><small>المرحلة</small></div></div>
     <div class="mini3"><div><b>${M.fmt(M.reserveLeft(S))}</b><small>احتياط باقٍ</small></div><div><b>${S.tasks.filter(t => t.carried && !t.deleted).length}</b><small>مهام مرحّلة</small></div>${ml ? `<div><b>${Math.round(ml.late * 100)}%</b><small>تأخر الشهر</small></div>` : ''}</div>${weeksChart}</section>
-  ${planVsDone(w)}${attentionCard(d)}${areaCard(w)}${timeline(d)}
+  ${auditCard(d)}${planVsDone(w)}${attentionCard(d)}${areaCard(w)}${timeline(d)}
   ${achList(S.achievements.slice(-4).reverse(), 'سجل الإنجازات', true)}
   <section class="card"><b>بوابة التطور</b> <small class="muted">${g.trial ? '· تجربة، تُحسب من 3 جانفي' : '· من 3 جانفي'}</small>
     <div class="rings">${ring('النوم', g.sleep)}${ring('القراءة', g.read)}${ring('الإنجليزية', g.english)}</div>
@@ -378,6 +396,18 @@ function statsView() {
   <section class="card"><b>بوابة المال</b><div class="row between mt"><span>قرار نوع العمل</span><span class="muted">الأسبوع 9</span></div><small class="muted">الأرقام في جدول الأرقام، هنا الحالة فقط.</small></section>`;
 }
 
+function auditCard(d) {
+  if (!S.audit) return '';
+  const r = M.auditReport(S, d), st = M.sleepStats(S, S.audit.start, d);
+  if (!(S.audit.logs || []).length && !st.nights) return '';
+  const mx = Math.max(1, ...Object.values(r.by));
+  return `<section class="card"><b>تدقيق الوقت</b> <small class="muted">· اليوم ${r.days} من ${M.AUDIT_DAYS}${r.ready ? ' · التقرير جاهز ✓' : ''}</small>
+    ${M.AUDIT_TYPES.map(t => `<div class="area aud"><span class="nm">${t.ic} ${t.name}</span><span class="ab"><i class="${t.kind}" style="width:${((r.by[t.id] || 0) / mx * 100).toFixed(0)}%"></i></span><span class="v">${hm(r.by[t.id] || 0)}</span></div>`).join('')}
+    ${Object.keys(r.sub).length ? `<small class="muted">الوقت الجيد: ${Object.entries(r.sub).map(([k, v]) => `${k} ${hm(v)}`).join(' · ')}</small>` : ''}
+    <div class="mini3"><div><b>${hm(Math.round(r.wastePerDay))}</b><small>ضائع في اليوم</small></div><div><b>≈ ${hm(Math.round(r.freePerDay))}</b><small>وقت حر في اليوم (تقدير)</small></div><div><b>${st.avg === null ? '—' : M.fmt(st.avg) + 'س'}</b><small>متوسط النوم</small></div></div>
+    <div class="mini3"><div><b>${st.onTime} من ${st.nights}</b><small>نوم في الوقت</small></div><div><b>${st.wakeOk} من ${st.wakes}</b><small>استيقاظ في الوقت</small></div></div>
+    <small class="muted">الوقت الحر تقدير: مجموع ما سجّلته ضائعاً أو جيداً خارج العمل. ما لم تسجّله لا يدخل.</small></section>`;
+}
 function planVsDone(w) {
   const rows = M.weekRows(S, w); if (!rows.length) return '';
   return `<section class="card"><b>المخطط مقابل المنجز</b> <small class="muted">· ${w.label || 'الأسبوع ' + w.n}</small>
@@ -491,7 +521,7 @@ function habitsView() {
   const dayNav = `<div class="row between"><b>${d === M.todayISO() ? 'اليوم · ' : ''}${M.longDate(d)}</b><span>${d === M.todayISO() ? '<button class="chip" data-act="habitDay" data-d="-1">سجّل أمس</button>' : '<button class="chip" data-act="habitDay" data-d="0">اليوم</button>'}</span></div>`;
   const row = (id, name, sub, on) => `<div class="hb" data-act="habit" data-id="${id}" data-d="${d}"><span class="ck ${on ? 'on' : ''}">${on ? '✓' : ''}</span><div><b>${name}</b><small class="muted">${sub}</small></div></div>`;
   return `${dayNav}
-    ${row('sleep', 'النوم في الساعة الثابتة', 'لا يُمسّ', hd.sleep)}
+    ${sleepCard(d)}
     ${row('read', 'القراءة', 'الهدف ' + tg.read, hd.read)}
     ${row('english', 'الإنجليزية', 'لمسة = تمّت اليوم', hd.english)}
     ${row('sport', 'الرياضة اليوم', `هذا الأسبوع ${sp} من ${tg.sport} ${tg.sportNote}`, hd.sport)}
@@ -499,6 +529,22 @@ function habitsView() {
       <div class="row gap"><button class="btn neg-btn grow" data-act="negOpen">حدث الآن</button><button class="btn resist-btn grow" data-act="resistOpen">✊ قاومتُ</button></div><small class="muted">بلا لوم: التسجيل نفسه خطوة، والمقاومة تُحسب لك.</small>${negTrendView(d)}</section>
     ${view.negPick ? negPicker(view.negPick === 'resist') : ''}
     ${challengesView(d)}`;
+}
+function sleepCard(d) {
+  const night = d === M.todayISO() ? M.nightOf(new Date()) : d, prev = M.addDays(night, -1);
+  const n = S.sleep[night] || {}, pn = S.sleep[prev] || {};
+  const now = new Date(), early = now.getHours() < 12 && d === M.todayISO(), morning = early && now.getHours() >= 4;
+  // صباحاً: الاستيقاظ يُكمل ليلة أمس. بعد منتصف الليل يبقى «نمت» متاحاً
+  const wakeNight = early ? night : prev, wn = S.sleep[wakeNight] || {};
+  const h = M.sleepHours(morning ? n : pn);
+  const bedN = morning ? null : night;
+  return `<section class="card sleep"><div class="row between"><b>النوم</b><small class="muted">الهدف: نوم 10:30 م · استيقاظ 5:30 ص</small></div>
+    <div class="sl-row">
+      <div class="sl"><button class="btn ${!morning && n.bed ? 'done' : ''}" data-act="sleepBed" ${morning ? 'disabled' : ''}>🌙 نمت</button>${!morning ? `<input type="time" id="sleepBed" data-n="${night}" value="${n.bed || ''}" aria-label="وقت النوم">` : `<small class="muted">نمت ${n.bed || '—'}</small>`}</div>
+      <div class="sl"><button class="btn ${wn.wake ? 'done' : ''}" data-act="sleepWake">☀️ استيقظت</button><input type="time" id="sleepWake" data-n="${wakeNight}" value="${wn.wake || ''}" aria-label="وقت الاستيقاظ"></div>
+    </div>
+    <div class="mini3"><div><b>${(morning ? n.bed : n.bed) ? (M.bedOnTime(n.bed) ? '✓' : '✗') : '—'}</b><small>في الوقت ${morning ? 'أمس' : 'الليلة'}</small></div><div><b>${h === null ? '—' : M.fmt(h)}</b><small>ساعات آخر ليلة</small></div><div><b>${(() => { const st = M.sleepStats(S, M.addDays(M.todayISO(), -7), M.todayISO()); return st.avg === null ? '—' : M.fmt(st.avg); })()}</b><small>متوسط 7 ليالٍ</small></div></div>
+    <small class="muted">«نمت» قبل 10:40 يعلّم عادة النوم وحده. أخطأت الوقت؟ عدّله من الخانة.</small></section>`;
 }
 function negTrendView(d) {
   const a = M.negWeeks(S, d, 6), tr = M.negTrend(S, d); if (a.length < 2) return '';
@@ -578,6 +624,8 @@ function summaryText() {
     `الكبسولات: منجز ${M.fmt(dn)} من ${tgt}${S.weekModes[w.n] === 'duty' ? ' (أسبوع مناوبة)' : ''}`,
     `المتأخر: ${late.length ? late.join('، ') : 'لا شيء'}`,
     ml ? `${ml.m.name}: التأخر ${Math.round(ml.late * 100)}%${ml.late > 0.2 ? ' ⚠ فوق 20%' : ''}` : '',
+    (() => { const st = M.sleepStats(S, w.start, w.end); return st.nights ? `النوم: في الوقت ${st.onTime} من ${st.nights}${st.avg !== null ? ` · متوسط ${M.fmt(st.avg)} ساعات` : ''}` : ''; })(),
+    (() => { if (!S.audit || !(S.audit.logs || []).length) return ''; const r = M.auditReport(S); return `تدقيق الوقت: ضائع ${hm(Math.round(r.wastePerDay))} في اليوم · وقت حر ≈ ${hm(Math.round(r.freePerDay))} (تقدير)`; })(),
     `العادات: النوم ${hc('sleep')} من ${days.length} · القراءة ${hc('read')} من ${days.length} · الإنجليزية ${hc('english')} من ${days.length} · الرياضة ${hc('sport')} من ${habitTargets(w.n).sport}`,
     `${S.neg.name}: ${ev.length} مرات${top ? ` · أكثر محفز: ${top[0]} (${top[1]})` : ''} · قاومتُ ${(S.neg.resists || []).filter(e => e.date >= w.start && e.date <= w.end).length}`,
     (() => { const a = (S.achievements || []).filter(x => x.date >= w.start && x.date <= w.end); return a.length ? `الإنجازات: ${a.map(x => x.title).join('، ')}` : ''; })(),
@@ -809,7 +857,7 @@ function restoreFlow() {
 
 // ———— الأحداث ————
 // تراجع: كل نقرة تغيّر البيانات يمكن التراجع عنها خلال 6 ثوانٍ
-const NO_UNDO = new Set(['tab', 'back', 'open', 'bigcity', 'building', 'region', 'startCap', 'capPause', 'capStop', 'capNext', 'capDone', 'chart', 'backup', 'restore', 'lock', 'theme', 'habitDay', 'worshipDay', 'tasksTab', 'taskOpen', 'taskNew', 'importPlan', 'copySum', 'negOpen', 'negClose', 'moment', 'fog', 'gate', 'repMake', 'repShare', 'sound', 'wonderPick', 'capGo', 'undo', 'tlWeek', 'achNew', 'achPhoto', 'achPhotoDel', 'resistOpen', 'chNew', 'chCancel']);
+const NO_UNDO = new Set(['tab', 'back', 'open', 'bigcity', 'building', 'region', 'startCap', 'capPause', 'capStop', 'capNext', 'capDone', 'chart', 'backup', 'restore', 'lock', 'theme', 'habitDay', 'worshipDay', 'tasksTab', 'taskOpen', 'taskNew', 'importPlan', 'copySum', 'negOpen', 'negClose', 'moment', 'fog', 'gate', 'repMake', 'repShare', 'sound', 'wonderPick', 'capGo', 'undo', 'tlWeek', 'achNew', 'achPhoto', 'achPhotoDel', 'resistOpen', 'chNew', 'chCancel', 'auditOpen', 'auditType', 'auditSub', 'auditBack', 'auditClose']);
 let undoT = null;
 function offerUndo(snap) {
   let u = $('#undo'); if (!u) { u = document.createElement('div'); u.id = 'undo'; document.body.appendChild(u); }
@@ -881,6 +929,15 @@ async function onClick(e) {
     case 'upHQ': if (M.upgradeHQ(S)) { save(); toast('ارتفع المقر إلى ' + S.hq + ' 🎉'); celebrate(true); } break;
     case 'chart': view.showChart = !view.showChart; break;
     case 'tlWeek': view.tlWeek = +id; break;
+    case 'auditOpen': view.audit = { step: 1 }; break;
+    case 'auditClose': view.audit = null; break;
+    case 'auditBack': view.audit = { step: 1 }; break;
+    case 'auditType': view.audit = { step: 2, type: id, sub: id === 'good' ? 'عمل' : null }; break;
+    case 'auditSub': view.audit.sub = id; break;
+    case 'auditSave': { const a = view.audit; S.audit.logs.push({ ts: new Date().toISOString(), date: M.todayISO(), type: a.type, sub: a.sub || null, min: +id, note: ($('#audNote')?.value || '').trim() });
+      view.audit = null; save(); toast(`سُجّل ${hm(+id)} ${M.AUDIT_TYPES.find(t => t.id === a.type).name}`); break; }
+    case 'sleepBed': { const t = new Date(), hh = `${M.pad(t.getHours())}:${M.pad(t.getMinutes())}`; M.setBed(S, M.nightOf(t), hh); save(); toast(M.bedOnTime(hh) ? 'تصبح على خير 🌙 في الوقت' : 'تصبح على خير 🌙'); break; }
+    case 'sleepWake': { const t = new Date(), hh = `${M.pad(t.getHours())}:${M.pad(t.getMinutes())}`; const n = t.getHours() < 12 ? M.addDays(M.todayISO(), -1) : M.todayISO(); M.setWake(S, n, hh); save(); toast('صباح الخير ☀️'); break; }
     case 'achNew': view.screen = 'achv'; view.achB = el.dataset.b || ''; view.achThumb = null; view.achForm = null; break;
     case 'achPhoto': pickThumb(); return;
     case 'achPhotoDel': view.achForm = achForm(); view.achThumb = null; render(); achFill(); return;
@@ -942,6 +999,8 @@ function onInput(e) {
 function onChange(e) {
   if (!S || !touch()) return;
   if (e.target.id === 'dutyWeek') { const n = M.currentWeek().n; if (e.target.checked) S.weekModes[n] = 'duty'; else delete S.weekModes[n]; save(); render(); }
+  if (e.target.id === 'sleepBed' && e.target.value) { M.setBed(S, e.target.dataset.n, e.target.value); save(); render(); }
+  if (e.target.id === 'sleepWake' && e.target.value) { M.setWake(S, e.target.dataset.n, e.target.value); save(); render(); }
   if (e.target.id === 'khatma') { const d = e.target.dataset.d; const w = S.worship[d] = S.worship[d] || {}; w.k = +e.target.value || 0; save(); render(); }
 }
 
