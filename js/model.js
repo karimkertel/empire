@@ -203,3 +203,37 @@ export function badges(s, d = todayISO()) {
     ['backup', '🛡', 'أول نسخة مشفّرة', 'من شاشة السبت', (s.backupWeeks || []).length >= 1],
   ].map(([id, ic, name, hint, ok]) => ({ id, ic, name, hint, ok }));
 }
+
+// السلسلة الرحيمة: اليوم يُحسب بكبسولة واحدة. الأيام المحمية لا تكسرها. يوم كامل يعطي تجميداً (حدّه 2) يحمي يوماً فائتاً
+export function streak(s, d = todayISO()) {
+  const caps = {}; for (const c of s.caps) if (c.value > 0) caps[c.date] = (caps[c.date] || 0) + c.value;
+  const start = WEEKS[0].start; let cur = 0, best = 0, frz = 0, used = 0;
+  const prot = x => isOffDay(s, x) || dayPlan(s, x) === 0;
+  for (let x = start; x < d; x = addDays(x, 1)) {
+    if (caps[x]) { cur++; if (caps[x] >= Math.round(dayPlan(s, x)) && dayPlan(s, x) > 0) frz = Math.min(2, frz + 1); }
+    else if (prot(x)) continue;
+    else if (frz > 0) { frz--; used++; }
+    else cur = 0;
+    best = Math.max(best, cur);
+  }
+  const today = !!caps[d]; if (today) cur++; best = Math.max(best, cur);
+  return { cur, best, frz, used, today };
+}
+
+// نصيحة اليوم بقواعد ثابتة: أول قاعدة تنطبق
+export function tipOfDay(s, d = todayISO(), names = {}) {
+  const w = currentWeek(d);
+  const ready = OPEN.filter(id => upgradeInfo(s, id).ready);
+  if (ready.length) return { t: `يمكنك رفع ${names[ready[0]] || ''} إلى المستوى ${s.buildings[ready[0]].level + 1} الآن.`, act: 'building', id: ready[0] };
+  if (hqInfo(s).ready && OPEN.every(id => s.buildings[id].level >= s.hq)) return { t: 'كل المباني بلغت مستوى المقر: ارفع المقر.', act: 'building', id: 'hq' };
+  const late = liveTasks(s).filter(t => t.week < w.n && t.id !== nextTask(s, d)?.id && t.done < t.planned && !t.carried).sort((a, b) => a.week - b.week || a.order - b.order)[0];
+  if (late) return { t: `من الأسبوع ${late.week} بقي: ${late.name} (${fmt(late.planned - late.done)} كبسولة).`, act: 'startCap', id: late.id };
+  const last = {}; for (const c of s.caps) if (c.building) last[c.building] = c.date > (last[c.building] || '') ? c.date : last[c.building];
+  const nx = nextTask(s, d), started = daysBetween(WEEKS[0].start, d).length > 3;
+  const idle = !started ? null : OPEN.filter(id => id !== nx?.building && s.tasks.some(t => t.building === id && t.week <= w.n && t.done < t.planned && !t.deleted)).map(id => [id, last[id] ? daysBetween(last[id], d).length - 1 : 99]).sort((a, b) => b[1] - a[1])[0];
+  if (idle && idle[1] >= 5) { const t = liveTasks(s).find(x => x.building === idle[0] && x.done < x.planned && x.week <= w.n);
+    return { t: `${names[idle[0]] || ''} ينتظرك${idle[1] < 99 ? ` منذ ${idle[1]} أيام` : ''}: كبسولة واحدة في «${t.name}» تحرّكه.`, act: 'startCap', id: t.id }; }
+  const gl = daysBetween(d, GATE_START).length - 1;
+  if (gl > 0 && gl <= 14) return { t: `بعد ${gl} يوماً تبدأ البوابات تُحسب (3 جانفي). جرّب الآن بلا ضغط.` };
+  return null;
+}

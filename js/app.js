@@ -155,11 +155,13 @@ function homeView() {
   const d = M.todayISO(), w = M.currentWeek(d), t = M.nextTask(S, d);
   const plan = Math.round(M.dayPlan(S, d)), done = M.sumCaps(M.capsIn(S, d, d));
   const quota = plan ? Array.from({ length: Math.max(plan, Math.ceil(done)) }, (_, i) => `<i class="${i < done ? 'd' : ''}"></i>`).join('') : '';
-  return `${banners()}
+  const tip = S.tasks.length ? M.tipOfDay(S, d, BNAME) : null;
+  return `${banners()}${tip ? `<div class="tip" ${tip.act ? `data-act="${tip.act}" data-id="${tip.id}"` : ''}><span>💡</span><span>${esc(tip.t)}</span></div>` : ''}
   <section class="card task-card">
     ${t ? `<small class="muted">المهمة التالية · الأسبوع ${t.week} · ${BNAME[t.building]}</small>
     <h2>${esc(t.name)}</h2><small class="muted">${M.fmt(t.done)} من ${t.planned} كبسولات</small>` : (S.tasks.length ? '<h2>كل مهام الخطة منجزة 🎉</h2>' : '<h2>لم تُضف الخطة بعد</h2><button class="btn primary wide" data-act="importPlan">اختر ملف الخطة</button>')}
     ${plan ? `<div class="quota">${quota}</div><small class="muted">حصة اليوم: ${M.fmt(done)} من ${plan}</small> <button class="chip" data-act="open" data-s="day">📅 يومي</button>` : `<small class="muted">${M.weekOf(d) ? 'لا حصة اليوم' : 'خارج أيام الأسابيع'} · المنجز اليوم ${M.fmt(done)}</small>`}
+    ${(() => { const k = M.streak(S, d); return `<div class="streak"><span class="${k.today ? 'lit' : ''}">🔥 <b>${k.cur}</b> ${k.cur === 1 ? 'يوم' : 'أيام'}</span><span title="يوم كامل يعطي تجميداً يحمي يوماً فائتاً">❄️ ${k.frz} من 2</span><span class="muted">الأفضل ${k.best}</span></div>${k.today ? '' : '<small class="muted">كبسولة واحدة اليوم تكفي لتستمر السلسلة.</small>'}`; })()}
     <div class="row gap">${t ? `<button class="btn primary grow" data-act="startCap" data-id="${t.id}">▶ ابدأ كبسولة</button><button class="btn plus" data-act="plus" data-id="${t.id}" aria-label="أضف كبسولة"><bdi dir="ltr">+1</bdi></button>` : ''}</div>
   </section>
   <section class="city-wrap ${view.bigCity ? 'big' : ''}">
@@ -515,10 +517,20 @@ function restoreFlow() {
 }
 
 // ———— الأحداث ————
+// تراجع: كل نقرة تغيّر البيانات يمكن التراجع عنها خلال 6 ثوانٍ
+const NO_UNDO = new Set(['tab', 'back', 'open', 'bigcity', 'building', 'region', 'startCap', 'capPause', 'capStop', 'capNext', 'capDone', 'chart', 'backup', 'restore', 'lock', 'theme', 'habitDay', 'worshipDay', 'tasksTab', 'taskOpen', 'taskNew', 'importPlan', 'copySum', 'negOpen', 'negClose', 'undo']);
+let undoT = null;
+function offerUndo(snap) {
+  let u = $('#undo'); if (!u) { u = document.createElement('div'); u.id = 'undo'; document.body.appendChild(u); }
+  u.innerHTML = '<span>سُجّل</span><button type="button">↶ تراجع</button>'; u.classList.add('on');
+  u.querySelector('button').onclick = () => { S = JSON.parse(snap); save(); u.classList.remove('on'); clearTimeout(undoT); render(); toast('تراجعتُ عن آخر خطوة'); };
+  clearTimeout(undoT); undoT = setTimeout(() => u.classList.remove('on'), 6000);
+}
 async function onClick(e) {
   const el = e.target.closest('[data-act]'); if (!el || !S) return;
   if (!touch()) return;
   const a = el.dataset.act, id = el.dataset.id;
+  const before = NO_UNDO.has(a) ? null : JSON.stringify(S);
   switch (a) {
     case 'importPlan': pickPlan(render); return;
     case 'tab': view.tab = id; view.screen = null; view.negPick = false; break;
@@ -587,6 +599,7 @@ async function onClick(e) {
   }
   const y = document.querySelector('.main')?.scrollTop || 0;
   render();
+  if (before && JSON.stringify(S) !== before) offerUndo(before);
   const m = document.querySelector('.main'); if (m && ['habit', 'pray', 'dhikr', 'extra', 'fast', 'pick', 'putDay', 'unput', 'hifzAdd', 'hifzDel', 'negNew', 'chart', 'plus', 'unCarry', 'dayMode'].includes(a)) m.scrollTop = y;
 }
 function confirmInline(el, msg) { if (el.dataset.armed) return true; el.dataset.armed = '1'; el.textContent = msg; setTimeout(() => { delete el.dataset.armed; }, 4000); return false; }

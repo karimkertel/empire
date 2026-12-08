@@ -161,3 +161,9 @@ body.dark .bar,body.dark .quota i,body.dark .dots-s i,body.dark .lvls span{backg
 body.dark .quota i.d{background:var(--green)}body.dark .bar-p{background:#26355a}
 body.dark .tabs button{background:var(--soft);color:var(--muted);border-color:var(--line)}body.dark .tabs button.on{background:var(--primary);color:var(--onp)}
 body.dark #toast{background:#0b1222;border:1px solid #3b4d75}
+#undo{position:fixed;inset-inline:12px;bottom:calc(84px + env(safe-area-inset-bottom));max-width:520px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:10px;background:#1f2937;color:#fff;border-radius:14px;padding:6px 8px 6px 14px;z-index:55;transform:translateY(140%);opacity:0;transition:.25s;pointer-events:none}
+#undo.on{transform:none;opacity:1;pointer-events:auto}
+#undo button{min-height:40px;border:0;border-radius:10px;background:#fbbf24;color:#1f2937;font:inherit;font-weight:700;padding:0 14px}
+.streak{display:flex;gap:12px;align-items:center;margin-top:8px;font-size:14px}.streak span{white-space:nowrap}
+.streak span:first-child{filter:grayscale(1);opacity:.7}.streak span.lit{filter:none;opacity:1}
+.tip{display:flex;gap:8px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-inline-start:4px solid #f59e0b;border-radius:12px;padding:9px 12px;margin-bottom:10px;font-size:15px;cursor:pointer}
