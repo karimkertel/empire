@@ -848,8 +848,10 @@ async function doBackup() {
   const file = new File([JSON.stringify(box)], name, { type: 'application/json' });
   const w = M.currentWeek();
   const mark = () => { S.lastBackup = new Date().toISOString(); if (!S.backupWeeks.includes(w.n)) { S.backupWeeks.push(w.n); M.addResource(S, 'wall', 1); } save(); render(); };
+  // Android/Chrome لا يشارك ملفات .json: نشارك النسخة نفسها ملفاً نصياً .txt، والاسترجاع يقبل الاثنين
+  const txt = new File([JSON.stringify(box)], name.replace(/\.json$/, '.txt'), { type: 'text/plain' });
   try {
-    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'نسخة الإمبراطورية' }); mark(); toast('شُوركت النسخة'); return; }
+    for (const f of [file, txt]) if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: 'نسخة الإمبراطورية' }); mark(); toast('شُوركت النسخة'); return; }
   } catch (e) { if (e.name === 'AbortError') return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click(); mark(); toast('نُزّلت النسخة');
 }
