@@ -235,3 +235,4 @@ body.dark .worship summary{color:#a7d7b8}
 body.dark .tg{color:#cfe8d8;border-color:#4f7a62}
 body.dark .tg.on{background:#3f8a63;border-color:#3f8a63;color:#fff}
 html:has(body.dark){background:#0b1222}
+.week-goal{background:var(--card);border-radius:14px;padding:10px 14px;margin-bottom:12px;border-inline-start:4px solid var(--gold);cursor:pointer}.week-goal p{margin:4px 0 2px;font-size:15px;font-weight:600}.wg-top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;color:var(--muted)}.wg-top b{color:var(--ink);font-size:14px;white-space:nowrap}

@@ -174,6 +174,7 @@ function homeView() {
   const box = M.boxesReady(S, d)[0];
   const mo = S.tasks.length ? M.moment(S, d) : null;
   return `${mo ? momentCard(mo) : ''}${box ? `<div class="banner gift" data-act="open" data-s="box">🎁 صندوق الأسبوع ${box} جاهز: اختر زينة لمدينتك</div>` : ''}${banners()}${tip ? `<div class="tip" ${tip.act ? `data-act="${tip.act}" data-id="${tip.id}"` : ''}><span>💡</span><span>${esc(tip.t)}</span></div>` : ''}
+  ${S.tasks.length ? weekGoal(d, w) : ''}
   <section class="card task-card">
     ${t ? `<small class="muted">المهمة التالية · الأسبوع ${t.week} · ${BNAME[t.building]}</small>
     <h2>${esc(t.name)}</h2><small class="muted">${M.fmt(t.done)} من ${t.planned} كبسولات</small>` : (S.tasks.length ? '<h2>كل مهام الخطة منجزة 🎉</h2>' : '<h2>لم تُضف الخطة بعد</h2><button class="btn primary wide" data-act="importPlan">اختر ملف الخطة</button>')}
@@ -202,6 +203,13 @@ function auditSheet() {
     <div class="aud-dur">${[[15, '15د'], [30, '30د'], [60, '1س'], [120, '2س']].map(([m, n]) => `<button class="btn big" data-act="auditSave" data-id="${m}">${n}</button>`).join('')}</div>
     <input id="audNote" maxlength="60" placeholder="ملاحظة (اختيارية)">
     <div class="row gap"><button class="btn grow" data-act="auditBack">→ رجوع</button><button class="btn" data-act="auditClose">إلغاء</button></div></div>`;
+}
+
+// هدف الأسبوع أمام العين: الهدف، وما بقي من كبسولاته
+function weekGoal(d, w) {
+  const tg = M.weekTarget(S, w), dn = M.sumCaps(M.capsIn(S, w.start, w.end)), left = Math.max(0, tg - dn), g = (S.goals || {})[w.n];
+  return `<section class="week-goal" data-act="tab" data-id="tasks"><div class="wg-top"><span>🎯 هدف ${w.label || 'الأسبوع ' + w.n}</span><b>${left ? `بقي ${M.fmt(left)} من ${tg}` : 'اكتمل ✓'}</b></div>
+    ${g ? `<p>${esc(g)}</p>` : ''}<div class="bar thin ${left ? '' : 'full'}"><i style="width:${tg ? Math.min(100, dn / tg * 100).toFixed(0) : 0}%"></i></div></section>`;
 }
 
 // ———— شاشة الكبسولة ————
