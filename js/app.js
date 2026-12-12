@@ -80,7 +80,7 @@ function renderPlanAsk() {
 function renderLock() {
   pinPad('الإمبراطورية', 'اكتب رمزك', async p => {
     const box = await DB.get('box');
-    try { const k = await C.deriveKey(p, box.salt); const st = await C.decryptJSON(k, box); KEY = k; SALT = box.salt; S = M.migrate(st); lastActive = Date.now(); start(); }
+    try { const k = await C.deriveKey(p, box.salt); const st = await C.decryptJSON(k, box); KEY = k; SALT = box.salt; lastBox = box; S = M.migrate(st); lastActive = Date.now(); start(); }
     catch { err('الرمز غير صحيح'); }
   });
 }
@@ -853,14 +853,16 @@ async function doBackup() {
   try {
     for (const f of [file, txt]) if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: 'نسخة الإمبراطورية' }); mark(); toast('شُوركت النسخة'); return; }
   } catch (e) { if (e.name === 'AbortError') return; }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click(); mark(); toast('نُزّلت النسخة');
+  // المتصفح لم يفتح المشاركة: ننزّل الملف ونقول أين هو وكيف يُرسل
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click(); mark();
+  toast('نُزّلت النسخة في التنزيلات (Downloads). أرسلها إلى بريدك من Gmail: إرفاق ملف ← التنزيلات.', 7000);
 }
 function restoreFlow() {
   const inp = document.createElement('input'); inp.type = 'file'; 
   inp.onchange = async () => {
     let box; try { box = JSON.parse(await inp.files[0].text()); if (box.app !== 'empire') throw 0; } catch { toast('الملف ليس نسخة من الإمبراطورية'); return; }
     pinPad('استرجاع النسخة', 'اكتب رمز هذه النسخة', async p => {
-      try { const k = await C.deriveKey(p, box.salt); const st = await C.decryptJSON(k, box); await DB.put('box', box); KEY = k; SALT = box.salt; S = M.migrate(st); lastActive = Date.now(); view = { ...view, tab: 'stats', screen: null }; start(); toast('استُرجعت النسخة: ' + M.fmt(M.sumCaps(S.caps)) + ' كبسولة'); }
+      try { const k = await C.deriveKey(p, box.salt); const st = await C.decryptJSON(k, box); await DB.put('box', box); KEY = k; SALT = box.salt; lastBox = box; S = M.migrate(st); lastActive = Date.now(); view = { ...view, tab: 'stats', screen: null }; start(); toast('استُرجعت النسخة: ' + M.fmt(M.sumCaps(S.caps)) + ' كبسولة'); }
       catch { err('الرمز غير صحيح لهذه النسخة'); }
     });
   };
