@@ -850,12 +850,14 @@ async function doBackup() {
   const mark = () => { S.lastBackup = new Date().toISOString(); if (!S.backupWeeks.includes(w.n)) { S.backupWeeks.push(w.n); M.addResource(S, 'wall', 1); } save(); render(); };
   // Android/Chrome لا يشارك ملفات .json: نشارك النسخة نفسها ملفاً نصياً .txt، والاسترجاع يقبل الاثنين
   const txt = new File([JSON.stringify(box)], name.replace(/\.json$/, '.txt'), { type: 'text/plain' });
+  let why = navigator.share ? (navigator.canShare ? '' : 'nocan') : 'noshare';
   try {
-    for (const f of [file, txt]) if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: 'نسخة الإمبراطورية' }); mark(); toast('شُوركت النسخة'); return; }
-  } catch (e) { if (e.name === 'AbortError') return; }
+    for (const f of [file, txt]) { const ok = navigator.canShare && navigator.canShare({ files: [f] }); why += (f === file ? 'j' : 't') + (ok ? 1 : 0);
+      if (ok) { await navigator.share({ files: [f], title: 'نسخة الإمبراطورية' }); mark(); toast('شُوركت النسخة'); return; } }
+  } catch (e) { if (e.name === 'AbortError') return; why += '-' + e.name; }
   // المتصفح لم يفتح المشاركة: ننزّل الملف ونقول أين هو وكيف يُرسل
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click(); mark();
-  toast('نُزّلت النسخة في التنزيلات (Downloads). أرسلها إلى بريدك من Gmail: إرفاق ملف ← التنزيلات.', 7000);
+  toast(`نُزّلت النسخة في التنزيلات (Downloads). أرسلها إلى بريدك من Gmail: إرفاق ملف ← التنزيلات. [${why}]`, 9000);
 }
 function restoreFlow() {
   const inp = document.createElement('input'); inp.type = 'file'; 
