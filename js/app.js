@@ -386,12 +386,10 @@ function statsView() {
   const ml = M.monthLate(S, d), g = M.gateStats(S, d), hz = M.hifzPace(S, d);
   const bar = (n, v, goal = 'الهدف 80%') => `<div class="row between mt"><span>${n}</span><span>${Math.round(v * 100)}% <small class="muted">· ${goal}</small></span></div><div class="bar mk"><i style="width:${Math.min(100, v * 100)}%"></i></div>`;
   const weeksChart = view.showChart ? `<div class="chart">${WEEKS.map(x => { const p = M.weekTarget(S, x), dn = M.sumCaps(M.capsIn(S, x.start, x.end)); return `<div class="wk" title="${x.label || 'الأسبوع ' + x.n}: ${M.fmt(dn)} من ${p}"><i class="p" style="height:${p / 38 * 100}%"></i><i class="d" style="height:${dn / 38 * 100}%"></i></div>`; }).join('')}</div><div class="xl">${WEEKS.map(x => `<span>${x.n < 13 ? x.n : 'ع'}</span>`).join('')}</div><div class="legend"><i class="p"></i>المخطط <i class="d"></i>المنجز</div>` : '';
-  return `${ml && ml.late > 0.2 ? `<div class="banner warn">⚠ ${ml.m.name} متأخر ${Math.round(ml.late * 100)}% (الحد 20%): تنفيذ أم افتراض؟</div>` : ''}
-  <section class="card" data-act="chart"><b>الكبسولات</b> <small class="muted">· لمسة = رسم الأسابيع</small>
-    <div class="kpi"><div><b>${M.fmt(wd)} من ${wt}</b><small>الأسبوع</small></div><div><b>${M.fmt(md)} من ${mt}</b><small>${m.name}</small></div><div><b>${M.fmt(all)} من ${allT}</b><small>المرحلة</small></div></div>
-    <div class="mini3"><div><b>${M.fmt(M.reserveLeft(S))}</b><small>احتياط باقٍ</small></div><div><b>${S.tasks.filter(t => t.carried && !t.deleted).length}</b><small>مهام مرحّلة</small></div>${ml ? `<div><b>${Math.round(ml.late * 100)}%</b><small>تأخر الشهر</small></div>` : ''}</div>${weeksChart}</section>
-  ${auditCard(d)}${planVsDone(w)}${attentionCard(d)}${areaCard(w)}${timeline(d)}
-  ${achList(S.achievements.slice(-4).reverse(), 'سجل الإنجازات', true)}
+  const tab = view.statsTab || 'week', gAvg = Math.round((g.sleep + g.read + g.english) / 3 * 100), bOk = M.badges(S).filter(b => b.ok).length;
+  const tabs = `<div class="stabs">${[['week', 'الأسبوع', `${M.fmt(wd)}/${wt}`], ['gates', 'البوابات', gAvg + '%'], ['journey', 'الرحلة', `${bOk} 🏅`]].map(([k, n, v]) => `<button class="${tab === k ? 'on' : ''}" data-act="statsTab" data-id="${k}">${n}<small>${v}</small></button>`).join('')}</div>`;
+  const banner = ml && ml.late > 0.2 ? `<div class="banner warn">⚠ ${ml.m.name} متأخر ${Math.round(ml.late * 100)}% (الحد 20%): تنفيذ أم افتراض؟</div>` : '';
+  if (tab === 'gates') return `${tabs}
   <section class="card"><b>بوابة التطور</b> <small class="muted">${g.trial ? '· تجربة، تُحسب من 3 جانفي' : '· من 3 جانفي'}</small>
     <div class="rings">${ring('النوم', g.sleep)}${ring('القراءة', g.read)}${ring('الإنجليزية', g.english)}</div>
     <div class="row between mt"><span>أسابيع الرياضة</span><span>${g.sportOk} من ${g.sportWeeks} <small class="muted">· الهدف 80% من الأسابيع</small></span></div></section>
@@ -400,10 +398,19 @@ function statsView() {
     <div class="row between mt"><span>الخمس كاملة</span><span>${g.five} من ${g.days} يوماً</span></div>
     <div class="row between mt"><span>أول الوقت</span><span class="muted">${M.parse(d).getDay() === 6 && g.firstPct !== null ? Math.round(g.firstPct * 100) + '%' : 'يُراجع يوم السبت'}</span></div>
     <div class="row between mt"><span>وتيرة الحفظ</span><span>${hz.week} آية في 7 أيام</span></div></section>
+  <section class="card"><b>بوابة المال</b><div class="row between mt"><span>قرار نوع العمل</span><span class="muted">الأسبوع 9</span></div><small class="muted">الأرقام في جدول الأرقام، هنا الحالة فقط.</small></section>`;
+  if (tab === 'journey') return `${tabs}
+  ${timeline(d)}
+  ${achList(S.achievements.slice(-4).reverse(), 'سجل الإنجازات', true)}
   <section class="card"><b>الأوسمة</b> <small class="muted">· ${M.badges(S).filter(b => b.ok).length} من ${M.badges(S).length}</small>
     <div class="era"><span>العصر ${S.era} · ${ERAS[S.era].name}</span><span><bdi>${Math.round(all / allT * 100)}%</bdi> نحو ${ERAS[S.era + 1]?.name || '—'}</span></div><div class="bar-p"><i style="width:${Math.min(100, all / allT * 100).toFixed(1)}%"></i></div>
     <div class="badges">${M.badges(S).map(b => `<div class="bdg ${b.ok ? 'ok' : ''}"><span>${b.ic}</span><b>${b.name}</b><small>${b.ok ? 'حصلت عليه' : b.hint}</small></div>`).join('')}</div></section>
-  <section class="card"><b>بوابة المال</b><div class="row between mt"><span>قرار نوع العمل</span><span class="muted">الأسبوع 9</span></div><small class="muted">الأرقام في جدول الأرقام، هنا الحالة فقط.</small></section>`;
+`;
+  return `${tabs}${banner}
+  <section class="card" data-act="chart"><b>الكبسولات</b> <small class="muted">· لمسة = رسم الأسابيع</small>
+    <div class="kpi"><div><b>${M.fmt(wd)} من ${wt}</b><small>الأسبوع</small></div><div><b>${M.fmt(md)} من ${mt}</b><small>${m.name}</small></div><div><b>${M.fmt(all)} من ${allT}</b><small>المرحلة</small></div></div>
+    <div class="mini3"><div><b>${M.fmt(M.reserveLeft(S))}</b><small>احتياط باقٍ</small></div><div><b>${S.tasks.filter(t => t.carried && !t.deleted).length}</b><small>مهام مرحّلة</small></div>${ml ? `<div><b>${Math.round(ml.late * 100)}%</b><small>تأخر الشهر</small></div>` : ''}</div>${weeksChart}</section>
+  ${attentionCard(d)}${planVsDone(w)}${areaCard(w)}${auditCard(d)}`;
 }
 
 function auditCard(d) {
@@ -873,7 +880,7 @@ function restoreFlow() {
 
 // ———— الأحداث ————
 // تراجع: كل نقرة تغيّر البيانات يمكن التراجع عنها خلال 6 ثوانٍ
-const NO_UNDO = new Set(['tab', 'back', 'open', 'bigcity', 'building', 'region', 'startCap', 'capPause', 'capStop', 'capNext', 'capDone', 'chart', 'backup', 'restore', 'lock', 'theme', 'habitDay', 'worshipDay', 'tasksTab', 'taskOpen', 'taskNew', 'importPlan', 'copySum', 'negOpen', 'negClose', 'moment', 'fog', 'gate', 'repMake', 'repShare', 'sound', 'wonderPick', 'capGo', 'undo', 'tlWeek', 'achNew', 'achPhoto', 'achPhotoDel', 'resistOpen', 'chNew', 'chCancel', 'auditOpen', 'auditType', 'auditSub', 'auditBack', 'auditClose']);
+const NO_UNDO = new Set(['tab', 'back', 'open', 'bigcity', 'building', 'region', 'startCap', 'capPause', 'capStop', 'capNext', 'capDone', 'chart', 'backup', 'restore', 'lock', 'theme', 'habitDay', 'worshipDay', 'tasksTab', 'taskOpen', 'taskNew', 'importPlan', 'copySum', 'negOpen', 'negClose', 'moment', 'fog', 'gate', 'repMake', 'repShare', 'sound', 'wonderPick', 'capGo', 'undo', 'tlWeek', 'achNew', 'achPhoto', 'achPhotoDel', 'resistOpen', 'chNew', 'chCancel', 'statsTab', 'auditOpen', 'auditType', 'auditSub', 'auditBack', 'auditClose']);
 let undoT = null;
 function offerUndo(snap) {
   let u = $('#undo'); if (!u) { u = document.createElement('div'); u.id = 'undo'; document.body.appendChild(u); }
@@ -946,6 +953,7 @@ async function onClick(e) {
     case 'upHQ': if (M.upgradeHQ(S)) { save(); toast('ارتفع المقر إلى ' + S.hq + ' 🎉'); celebrate(true); } break;
     case 'chart': view.showChart = !view.showChart; break;
     case 'tlWeek': view.tlWeek = +id; break;
+    case 'statsTab': view.statsTab = id; lastKey = ''; break;
     case 'auditOpen': view.audit = { step: 1 }; break;
     case 'auditClose': view.audit = null; break;
     case 'auditBack': view.audit = { step: 1 }; break;

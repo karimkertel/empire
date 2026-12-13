@@ -236,3 +236,8 @@ body.dark .tg{color:#cfe8d8;border-color:#4f7a62}
 body.dark .tg.on{background:#3f8a63;border-color:#3f8a63;color:#fff}
 html:has(body.dark){background:#0b1222}
 .week-goal{background:var(--card);border-radius:14px;padding:10px 14px;margin-bottom:12px;border-inline-start:4px solid var(--gold);cursor:pointer}.week-goal p{margin:4px 0 2px;font-size:15px;font-weight:600}.wg-top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;color:var(--muted)}.wg-top b{color:var(--ink);font-size:14px;white-space:nowrap}
+/* الإحصاء: ثلاثة تبويبات */
+.stabs{display:flex;gap:6px;position:sticky;top:-12px;z-index:3;background:var(--bg);margin:-12px -12px 10px;padding:10px 12px 8px}
+.stabs button{flex:1;display:flex;flex-direction:column;align-items:center;min-height:52px;border:2px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font-weight:700;font-size:15px;cursor:pointer}
+.stabs button small{font-weight:400;font-size:12px;color:var(--muted)}
+.stabs button.on{background:var(--primary);border-color:var(--primary);color:var(--onp)}.stabs button.on small{color:var(--onp);opacity:.85}
