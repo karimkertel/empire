@@ -154,7 +154,7 @@ function momentCard(mo) {
     <p class="muted">ابدأ بكبسولة واحدة فقط اليوم، والباقي يأتي.</p><div class="row gap">${n ? `<button class="btn primary grow" data-act="startCap" data-id="${n.id}">▶ كبسولة واحدة</button>` : ''}<button class="btn" data-act="moment" data-k="${mo.key}">لاحقاً</button></div></section>`;
   const title = mo.ramadan ? 'رمضان مبارك 🌙 بداية جديدة' : mo.month ? `${mo.month.name} يبدأ اليوم ✨` : `أسبوع جديد ✨ ${mo.week.label || 'الأسبوع ' + mo.week.n}`;
   return `<section class="card moment fresh"><b>${title}</b><p>صفحة بيضاء: ما فات انتهى، وهذا الأسبوع لك.</p>
-    <p class="muted">هدف الأسبوع: ${esc((S.goals || {})[mo.week.n] || '—')} · ${M.weekTarget(S, mo.week)} كبسولة${mo.last !== null ? ` · الأسبوع الماضي بنيت ${M.fmt(mo.last)} 👏` : ''}</p>
+    <p class="muted">هدف الأسبوع: ${esc((S.goals || {})[mo.week.n] || '—')} · ${M.weekTarget(S, mo.week)} كبسولة${mo.last > 0 ? ` · الأسبوع الماضي بنيت ${M.fmt(mo.last)} 👏` : ''}</p>
     <div class="row gap"><button class="btn primary grow" data-act="moment" data-k="${mo.key}">لنبدأ</button></div></section>`;
 }
 function banners() {
