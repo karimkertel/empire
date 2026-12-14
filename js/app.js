@@ -293,8 +293,15 @@ function tasksView() {
   const duty = S.weekModes[w.n] === 'duty';
   return tabs + `<div class="card"><div class="row between"><b>${w.label || 'الأسبوع ' + w.n} · ${M.shortDate(w.start)} – ${M.shortDate(w.end)}</b><b>${M.fmt(dn)} من ${tgt}</b></div>
     <small class="muted">هدف الأسبوع: ${esc((S.goals || {})[w.n] || '—')}</small>${duty ? '<div class="banner soft">أسبوع مناوبة · 10 كبسولات · مهام خفيفة فقط</div>' : ''}${w.ramadan ? '<div class="banner soft">رمضان · الرياضة خفيفة</div>' : ''}</div>
-    ${ts.map(t => taskRow(t)).join('') || '<div class="empty">لا مهام هذا الأسبوع</div>'}
+    ${pastOpen(w)}${ts.map(t => taskRow(t)).join('') || '<div class="empty">لا مهام هذا الأسبوع</div>'}
     <button class="btn wide" data-act="taskNew" data-week="${w.n}">+ أضف مهمة</button>`;
+}
+// مهام أسابيع مضت ولم تكتمل: تظهر هنا حتى لا تختفي، وتُنقل بلمسة (يُسجَّل النقل في تاريخ الخطة)
+const pastList = w => M.liveTasks(S).filter(t => t.week < w.n && t.done < t.planned && !t.closed && !t.extra).sort((a, b) => a.week - b.week || a.order - b.order);
+function pastOpen(w) {
+  const list = pastList(w); if (!list.length) return '';
+  return `<section class="past"><div class="row between"><b>لم تكتمل من الأسابيع الماضية · ${list.length}</b>${list.length > 1 ? `<button class="chip" data-act="taskMoveAll">انقلها كلها إلى هذا الأسبوع</button>` : ''}</div>
+    ${list.map(t => `<div class="past-row"><span class="tag">من الأسبوع ${t.week}</span>${taskRow(t)}<button class="chip" data-act="taskMoveHere" data-id="${t.id}">انقلها إلى الأسبوع ${w.n}</button></div>`).join('')}</section>`;
 }
 function taskEditView(id) {
   const t = id === 'new' ? { id: 'new', name: '', planned: 1, building: 'workshop', week: view.newWeek || M.currentWeek().n, carry: false, done: 0, when: '' } : S.tasks.find(x => x.id === id);
@@ -946,6 +953,9 @@ async function onClick(e) {
       save(); view.screen = null; view.tab = 'tasks'; toast('حُفظت'); break; }
     case 'taskDel': if (!confirmInline(el, 'اضغط مرة أخرى للحذف')) return; { const t = S.tasks.find(t => t.id === id); t.deleted = true; M.logPlan(S, id, 'حُذفت', t.name, ''); } save(); view.screen = null; break;
     case 'taskFinish': { const r = M.finishTask(S, id); if (!r) return; save(); view.screen = null; toast(r.left ? `وفّرت ${M.fmt(r.left)}: ${r.toRes} للاحتياط ✓` : 'أُنجزت المهمة ✓', 4000); celebrate(true); break; }
+    case 'taskMoveHere': case 'taskMoveAll': { const w = M.currentWeek(); const list = a === 'taskMoveAll' ? pastList(w) : [S.tasks.find(t => t.id === id)];
+      for (const t of list) { M.logPlan(S, t.id, 'الأسبوع', String(t.week), String(w.n)); t.week = w.n; t.order = (t.order || 0) - 1000; }
+      save(); toast(list.length > 1 ? `نُقلت ${list.length} مهام إلى الأسبوع ${w.n}` : `نُقلت إلى الأسبوع ${w.n}`); break; }
     case 'taskRestore': { const t = S.tasks.find(t => t.id === id); t.deleted = false; M.logPlan(S, id, 'استُعيدت', '', t.name); save(); toast('استُعيدت المهمة'); break; }
     case 'carry': S.tasks.find(t => t.id === id).carried = true; M.logPlan(S, id, 'رُحّلت', '', 'المرحلة 1'); save(); view.screen = null; toast('رُحّلت إلى المرحلة 1'); break;
     case 'unCarry': e.stopPropagation(); S.tasks.find(t => t.id === id).carried = false; save(); break;
