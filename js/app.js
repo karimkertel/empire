@@ -300,7 +300,7 @@ function tasksView() {
 const pastList = w => M.liveTasks(S).filter(t => t.week < w.n && t.done < t.planned && !t.closed && !t.extra).sort((a, b) => a.week - b.week || a.order - b.order);
 function pastOpen(w) {
   const list = pastList(w); if (!list.length) return '';
-  return `<section class="past"><div class="row between"><b>لم تكتمل من الأسابيع الماضية · ${list.length}</b>${list.length > 1 ? `<button class="chip" data-act="taskMoveAll">انقلها كلها إلى هذا الأسبوع</button>` : ''}</div>
+  return `<section class="past"><div class="row between"><b>لم تكتمل من الأسابيع الماضية · ${list.length}</b>${list.length > 1 ? `<button class="chip" data-act="taskMoveAll">انقلها كلها</button>` : ''}</div>
     ${list.map(t => `<div class="past-row"><span class="tag">من الأسبوع ${t.week}</span>${taskRow(t)}<button class="chip" data-act="taskMoveHere" data-id="${t.id}">انقلها إلى الأسبوع ${w.n}</button></div>`).join('')}</section>`;
 }
 function taskEditView(id) {
