@@ -243,3 +243,4 @@ html:has(body.dark){background:#0b1222}
 .stabs button.on{background:var(--primary);border-color:var(--primary);color:var(--onp)}.stabs button.on small{color:var(--onp);opacity:.85}
 .past{background:var(--warn);border-radius:14px;padding:10px;margin-bottom:12px}.past>.row{gap:8px;flex-wrap:wrap}.past>.row b{font-size:15px;white-space:nowrap}.past>.row .chip{white-space:nowrap;min-height:40px}
 .past-row{margin-top:8px}.past-row .tag{display:inline-block;margin-bottom:4px}.past-row .task{margin-bottom:4px}.past-row .chip{width:100%;min-height:40px}
+.chip.yday{margin-top:8px;width:100%;min-height:40px;font-size:14px}.chip.yday.sel{background:var(--warn);border-color:#d97706;color:inherit}

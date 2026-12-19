@@ -38,6 +38,11 @@ export function currentWeek(d = todayISO()) {
   const w = weekOf(d); if (w) return w;
   return WEEKS.find(w => w.start > d) || WEEKS[WEEKS.length - 1];
 }
+// أسبوع المراجعة: الأسبوع الجاري، أو آخر أسبوع انتهى (أيام السفر بين أسبوعين تراجع الأسبوع الذي انتهى)
+export function reviewWeek(d = todayISO()) {
+  const w = weekOf(d); if (w) return w;
+  return [...WEEKS].reverse().find(x => x.end < d) || WEEKS[0];
+}
 export const monthOf = d => MONTHS.find(m => d >= m.start && d <= m.end) || null;
 export const monthNumber = d => (monthOf(d) || (d < MONTHS[0].start ? MONTHS[0] : MONTHS[MONTHS.length - 1])).n;
 
@@ -99,10 +104,11 @@ export function addResource(s, bid, v) {
 }
 export function logCapsule(s, taskId, value, src, reserve = false, meta = null) {
   const t = s.tasks.find(x => x.id === taskId);
-  const d = todayISO();
+  const late = !!(meta && meta.date && meta.date !== todayISO());
+  const d = late ? meta.date : todayISO();
   // بعد إكمال حصة اليوم: المورد مضاعف، لكبسولتين في اليوم على الأكثر، ولا مضاعفة بعد 10 مساءً (النوم لا يُمسّ)
   const today = s.caps.filter(c => c.date === d), plan = Math.round(dayPlan(s, d));
-  const bonus = plan > 0 && sumCaps(today) >= plan && today.filter(c => c.bonus).length < 2 && new Date().getHours() < 22 && value > 0;
+  const bonus = !late && plan > 0 && sumCaps(today) >= plan && today.filter(c => c.bonus).length < 2 && new Date().getHours() < 22 && value > 0;
   s.caps.push({ id: 'c' + Date.now(), ts: new Date().toISOString(), date: d, taskId, value, src, reserve, building: t?.building || null, skill: t?.skill || null, bonus, ...(meta || {}) });
   if (t) t.done = Math.round((t.done + value) * 10) / 10;
   if (t) addResource(s, t.building, bonus ? value * 2 : value);
